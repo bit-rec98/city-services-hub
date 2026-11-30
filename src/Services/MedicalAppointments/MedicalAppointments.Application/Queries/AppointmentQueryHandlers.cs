@@ -1,3 +1,4 @@
+using CityServicesHub.BuildingBlocks.Auditing;
 using CityServicesHub.BuildingBlocks.Common.Application;
 using CityServicesHub.BuildingBlocks.Common.Interfaces;
 using MedicalAppointments.Application.DTOs;
@@ -14,13 +15,16 @@ public class GetAppointmentByIdQueryHandler : IQueryHandler<GetAppointmentByIdQu
 {
     private readonly IAppointmentRepository _appointmentRepository;
     private readonly ICurrentUserService _currentUser;
+    private readonly IAuditLog _auditLog;
 
     public GetAppointmentByIdQueryHandler(
         IAppointmentRepository appointmentRepository,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IAuditLog auditLog)
     {
         _appointmentRepository = appointmentRepository;
         _currentUser = currentUser;
+        _auditLog = auditLog;
     }
 
     public async Task<Result<AppointmentDto>> Handle(
@@ -31,6 +35,13 @@ public class GetAppointmentByIdQueryHandler : IQueryHandler<GetAppointmentByIdQu
         
         if (appointment is null || !AppointmentAccess.CanAccess(appointment, _currentUser))
             return Result.Failure<AppointmentDto>(AppointmentAccess.AppointmentNotFound);
+
+        // Un administrador que lee el turno de otra persona deja rastro (el paciente leyendo el suyo, no)
+        if (AppointmentAccess.TryGetUserId(_currentUser, out var userId) && appointment.PatientId != userId)
+            await _auditLog.RecordAsync(
+                new AuditRecord("ViewAppointment", "Appointment", appointment.Id.ToString(),
+                    Details: $"patientId={appointment.PatientId}"),
+                cancellationToken);
 
         return Result.Success(MapToDto(appointment));
     }
@@ -74,13 +85,16 @@ public class GetPatientAppointmentsQueryHandler : IQueryHandler<GetPatientAppoin
 {
     private readonly IAppointmentRepository _appointmentRepository;
     private readonly ICurrentUserService _currentUser;
+    private readonly IAuditLog _auditLog;
 
     public GetPatientAppointmentsQueryHandler(
         IAppointmentRepository appointmentRepository,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IAuditLog auditLog)
     {
         _appointmentRepository = appointmentRepository;
         _currentUser = currentUser;
+        _auditLog = auditLog;
     }
 
     public async Task<Result<IEnumerable<AppointmentDto>>> Handle(
@@ -98,11 +112,25 @@ public class GetPatientAppointmentsQueryHandler : IQueryHandler<GetPatientAppoin
         }
 
         if (!AppointmentAccess.CanAccessPatient(patientId, _currentUser))
+        {
+            // Un usuario intentó ver los turnos de otra persona: queda registrado como acceso denegado
+            await _auditLog.RecordAsync(
+                new AuditRecord("ListPatientAppointments", "Patient", patientId.ToString(),
+                    AuditOutcome.Denied, AppointmentAccess.PatientForbidden.Code),
+                cancellationToken);
             return Result.Failure<IEnumerable<AppointmentDto>>(AppointmentAccess.PatientForbidden);
+        }
 
         var appointments = request.UpcomingOnly
             ? await _appointmentRepository.GetUpcomingByPatientAsync(patientId, cancellationToken)
             : await _appointmentRepository.GetByPatientAsync(patientId, cancellationToken);
+
+        // Un administrador que lista los turnos de otra persona deja rastro
+        if (AppointmentAccess.TryGetUserId(_currentUser, out var currentUserId) && patientId != currentUserId)
+            await _auditLog.RecordAsync(
+                new AuditRecord("ListPatientAppointments", "Patient", patientId.ToString(),
+                    Details: $"count={appointments.Count()}"),
+                cancellationToken);
 
         var dtos = appointments.Select(a => new AppointmentDto
         {

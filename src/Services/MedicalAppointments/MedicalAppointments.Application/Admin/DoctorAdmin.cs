@@ -1,3 +1,4 @@
+using CityServicesHub.BuildingBlocks.Auditing;
 using CityServicesHub.BuildingBlocks.Common.Application;
 using MedicalAppointments.Application.Behaviors;
 using MedicalAppointments.Application.Booking;
@@ -21,7 +22,12 @@ public record CreateDoctorCommand(
     string? Email,
     string? PhoneNumber,
     int? DefaultAppointmentDuration,
-    IReadOnlyCollection<Guid> HealthCenterIds) : ICommand<DoctorDto>, IAdministratorRequest;
+    IReadOnlyCollection<Guid> HealthCenterIds) : ICommand<DoctorDto>, IAdministratorRequest, IAuditedRequest
+{
+    public string AuditAction => "CreateDoctor";
+    public string AuditResourceType => "Doctor";
+    public string? AuditDetails => $"license={LicenseNumber}";
+}
 
 /// <summary>Actualiza los datos de un médico.</summary>
 public record UpdateDoctorCommand(
@@ -32,18 +38,40 @@ public record UpdateDoctorCommand(
     MedicalSpecialty PrimarySpecialty,
     string? Email,
     string? PhoneNumber,
-    int DefaultAppointmentDuration) : ICommand<DoctorDto>, IAdministratorRequest;
+    int DefaultAppointmentDuration) : ICommand<DoctorDto>, IAdministratorRequest, IAuditedRequest
+{
+    public string AuditAction => "UpdateDoctor";
+    public string AuditResourceType => "Doctor";
+    public string? AuditResourceId => DoctorId.ToString();
+}
 
 /// <summary>Activa o desactiva un médico. Uno inactivo no admite reservas nuevas.</summary>
-public record SetDoctorActiveCommand(Guid DoctorId, bool Active) : ICommand, IAdministratorRequest;
+public record SetDoctorActiveCommand(Guid DoctorId, bool Active) : ICommand, IAdministratorRequest, IAuditedRequest
+{
+    public string AuditAction => Active ? "ActivateDoctor" : "DeactivateDoctor";
+    public string AuditResourceType => "Doctor";
+    public string? AuditResourceId => DoctorId.ToString();
+}
 
 /// <summary>Asigna o quita a un médico de un centro de salud.</summary>
 public record ChangeDoctorHealthCenterCommand(Guid DoctorId, Guid HealthCenterId, bool Assign)
-    : ICommand<DoctorDto>, IAdministratorRequest;
+    : ICommand<DoctorDto>, IAdministratorRequest, IAuditedRequest
+{
+    public string AuditAction => Assign ? "AssignDoctorToHealthCenter" : "RemoveDoctorFromHealthCenter";
+    public string AuditResourceType => "Doctor";
+    public string? AuditResourceId => DoctorId.ToString();
+    public string? AuditDetails => $"healthCenterId={HealthCenterId}";
+}
 
 /// <summary>Agrega o quita una especialidad secundaria del médico.</summary>
 public record ChangeDoctorSpecialtyCommand(Guid DoctorId, MedicalSpecialty Specialty, bool Add)
-    : ICommand<DoctorDto>, IAdministratorRequest;
+    : ICommand<DoctorDto>, IAdministratorRequest, IAuditedRequest
+{
+    public string AuditAction => Add ? "AddDoctorSpecialty" : "RemoveDoctorSpecialty";
+    public string AuditResourceType => "Doctor";
+    public string? AuditResourceId => DoctorId.ToString();
+    public string? AuditDetails => $"specialty={Specialty}";
+}
 
 public record GetDoctorByIdQuery(Guid DoctorId) : IQuery<DoctorDto>, IAdministratorRequest;
 

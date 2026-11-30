@@ -1,3 +1,4 @@
+using CityServicesHub.BuildingBlocks.Auditing;
 using CityServicesHub.BuildingBlocks.Common.Interfaces;
 using CityServicesHub.BuildingBlocks.EventBus.Abstractions;
 using CityServicesHub.BuildingBlocks.EventBus.Contracts;
@@ -22,6 +23,7 @@ public class AppointmentAuthorizationTests
     private readonly Mock<IDoctorRepository> _doctors = new();
     private readonly Mock<IHealthCenterRepository> _healthCenters = new();
     private readonly Mock<IEventBus> _eventBus = new();
+    private readonly Mock<IAuditLog> _audit = new();
 
     private static Mock<ICurrentUserService> UserWith(Guid? userId, params string[] roles)
     {
@@ -53,7 +55,7 @@ public class AppointmentAuthorizationTests
     public async Task GetById_AsOwner_ReturnsAppointment()
     {
         var appointment = ScheduledAppointmentOf(_ownerId);
-        var handler = new GetAppointmentByIdQueryHandler(_appointments.Object, UserWith(_ownerId).Object);
+        var handler = new GetAppointmentByIdQueryHandler(_appointments.Object, UserWith(_ownerId).Object, _audit.Object);
 
         var result = await handler.Handle(new GetAppointmentByIdQuery(appointment.Id), default);
 
@@ -65,7 +67,7 @@ public class AppointmentAuthorizationTests
     public async Task GetById_AsOtherUser_ReturnsNotFound()
     {
         var appointment = ScheduledAppointmentOf(_ownerId);
-        var handler = new GetAppointmentByIdQueryHandler(_appointments.Object, UserWith(_otherUserId, "Citizen").Object);
+        var handler = new GetAppointmentByIdQueryHandler(_appointments.Object, UserWith(_otherUserId, "Citizen").Object, _audit.Object);
 
         var result = await handler.Handle(new GetAppointmentByIdQuery(appointment.Id), default);
 
@@ -79,7 +81,7 @@ public class AppointmentAuthorizationTests
     public async Task GetById_AsAdministrator_ReturnsAppointment(string role)
     {
         var appointment = ScheduledAppointmentOf(_ownerId);
-        var handler = new GetAppointmentByIdQueryHandler(_appointments.Object, UserWith(_otherUserId, role).Object);
+        var handler = new GetAppointmentByIdQueryHandler(_appointments.Object, UserWith(_otherUserId, role).Object, _audit.Object);
 
         var result = await handler.Handle(new GetAppointmentByIdQuery(appointment.Id), default);
 
@@ -90,7 +92,7 @@ public class AppointmentAuthorizationTests
     public async Task GetById_Unauthenticated_ReturnsNotFound()
     {
         var appointment = ScheduledAppointmentOf(_ownerId);
-        var handler = new GetAppointmentByIdQueryHandler(_appointments.Object, UserWith(null).Object);
+        var handler = new GetAppointmentByIdQueryHandler(_appointments.Object, UserWith(null).Object, _audit.Object);
 
         var result = await handler.Handle(new GetAppointmentByIdQuery(appointment.Id), default);
 
@@ -102,7 +104,7 @@ public class AppointmentAuthorizationTests
     [Fact]
     public async Task GetPatientAppointments_ForAnotherPatient_IsForbiddenAndDoesNotQuery()
     {
-        var handler = new GetPatientAppointmentsQueryHandler(_appointments.Object, UserWith(_otherUserId, "Citizen").Object);
+        var handler = new GetPatientAppointmentsQueryHandler(_appointments.Object, UserWith(_otherUserId, "Citizen").Object, _audit.Object);
 
         var result = await handler.Handle(new GetPatientAppointmentsQuery(_ownerId), default);
 
@@ -119,7 +121,7 @@ public class AppointmentAuthorizationTests
         _appointments
             .Setup(r => r.GetByPatientAsync(_ownerId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[] { appointment });
-        var handler = new GetPatientAppointmentsQueryHandler(_appointments.Object, UserWith(_ownerId).Object);
+        var handler = new GetPatientAppointmentsQueryHandler(_appointments.Object, UserWith(_ownerId).Object, _audit.Object);
 
         var result = await handler.Handle(new GetPatientAppointmentsQuery(_ownerId), default);
 
@@ -134,7 +136,7 @@ public class AppointmentAuthorizationTests
             .Setup(r => r.GetByPatientAsync(_ownerId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<Appointment>());
         var handler = new GetPatientAppointmentsQueryHandler(
-            _appointments.Object, UserWith(_otherUserId, "Administrator").Object);
+            _appointments.Object, UserWith(_otherUserId, "Administrator").Object, _audit.Object);
 
         var result = await handler.Handle(new GetPatientAppointmentsQuery(_ownerId), default);
 
@@ -148,7 +150,7 @@ public class AppointmentAuthorizationTests
         _appointments
             .Setup(r => r.GetByPatientAsync(_ownerId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[] { appointment });
-        var handler = new GetPatientAppointmentsQueryHandler(_appointments.Object, UserWith(_ownerId, "Citizen").Object);
+        var handler = new GetPatientAppointmentsQueryHandler(_appointments.Object, UserWith(_ownerId, "Citizen").Object, _audit.Object);
 
         var result = await handler.Handle(new GetPatientAppointmentsQuery(null), default);
 
@@ -161,7 +163,7 @@ public class AppointmentAuthorizationTests
     [Fact]
     public async Task GetPatientAppointments_WithoutPatientIdAndUnauthenticated_Fails()
     {
-        var handler = new GetPatientAppointmentsQueryHandler(_appointments.Object, UserWith(null).Object);
+        var handler = new GetPatientAppointmentsQueryHandler(_appointments.Object, UserWith(null).Object, _audit.Object);
 
         var result = await handler.Handle(new GetPatientAppointmentsQuery(null), default);
 
@@ -365,5 +367,73 @@ public class AppointmentAuthorizationTests
         result.IsFailure.Should().BeTrue();
         _appointments.Verify(
             r => r.AddAsync(It.IsAny<Appointment>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // ---- auditoría de accesos a datos de otras personas ----
+
+    [Fact]
+    public async Task GetById_AsAdministratorOnAnotherPatient_IsAudited()
+    {
+        var appointment = ScheduledAppointmentOf(_ownerId);
+        var handler = new GetAppointmentByIdQueryHandler(_appointments.Object, UserWith(_otherUserId, "Administrator").Object, _audit.Object);
+
+        await handler.Handle(new GetAppointmentByIdQuery(appointment.Id), default);
+
+        _audit.Verify(a => a.RecordAsync(
+            It.Is<AuditRecord>(r => r.Action == "ViewAppointment" && r.ResourceId == appointment.Id.ToString()
+                && r.Outcome == AuditOutcome.Success),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetById_AsOwner_IsNotAudited()
+    {
+        var appointment = ScheduledAppointmentOf(_ownerId);
+        var handler = new GetAppointmentByIdQueryHandler(_appointments.Object, UserWith(_ownerId).Object, _audit.Object);
+
+        await handler.Handle(new GetAppointmentByIdQuery(appointment.Id), default);
+
+        _audit.Verify(a => a.RecordAsync(It.IsAny<AuditRecord>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetPatientAppointments_ForAnotherPatientAsCitizen_IsAuditedAsDenied()
+    {
+        var handler = new GetPatientAppointmentsQueryHandler(_appointments.Object, UserWith(_otherUserId, "Citizen").Object, _audit.Object);
+
+        await handler.Handle(new GetPatientAppointmentsQuery(_ownerId), default);
+
+        _audit.Verify(a => a.RecordAsync(
+            It.Is<AuditRecord>(r => r.Action == "ListPatientAppointments" && r.Outcome == AuditOutcome.Denied
+                && r.ResourceId == _ownerId.ToString()),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetPatientAppointments_AsAdministratorOnAnotherPatient_IsAudited()
+    {
+        _appointments
+            .Setup(r => r.GetByPatientAsync(_ownerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Appointment>());
+        var handler = new GetPatientAppointmentsQueryHandler(_appointments.Object, UserWith(_otherUserId, "Administrator").Object, _audit.Object);
+
+        await handler.Handle(new GetPatientAppointmentsQuery(_ownerId), default);
+
+        _audit.Verify(a => a.RecordAsync(
+            It.Is<AuditRecord>(r => r.Action == "ListPatientAppointments" && r.Outcome == AuditOutcome.Success),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetPatientAppointments_ForSelf_IsNotAudited()
+    {
+        _appointments
+            .Setup(r => r.GetByPatientAsync(_ownerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Appointment>());
+        var handler = new GetPatientAppointmentsQueryHandler(_appointments.Object, UserWith(_ownerId).Object, _audit.Object);
+
+        await handler.Handle(new GetPatientAppointmentsQuery(_ownerId), default);
+
+        _audit.Verify(a => a.RecordAsync(It.IsAny<AuditRecord>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

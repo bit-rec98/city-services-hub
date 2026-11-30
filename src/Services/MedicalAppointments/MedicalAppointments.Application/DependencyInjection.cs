@@ -1,3 +1,4 @@
+using CityServicesHub.BuildingBlocks.Auditing;
 using FluentValidation;
 using MedicalAppointments.Application.Behaviors;
 using MedicalAppointments.Application.Booking;
@@ -33,7 +34,9 @@ public static class DependencyInjection
 
         // FluentValidation
         services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
-        // Primero la autorización (rol), después la validación de la entrada
+        // Auditoría: el más externo, para registrar también los accesos denegados y los fallos de validación
+        services.AddAuditBehavior();
+        // Después la autorización (rol) y la validación de la entrada
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(AuthorizationBehavior<,>));
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 

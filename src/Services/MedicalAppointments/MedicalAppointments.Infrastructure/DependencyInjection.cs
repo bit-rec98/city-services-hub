@@ -1,3 +1,4 @@
+using CityServicesHub.BuildingBlocks.Auditing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,6 +50,9 @@ public static class DependencyInjection
         });
 
         // Repositorios
+        // Registro de auditoría (IAuditLog / IAuditReader) en la base del servicio
+        services.AddAuditing<MedicalAppointmentsDbContext>();
+
         services.AddScoped<IHealthCenterRepository, HealthCenterRepository>();
         services.AddScoped<IDoctorRepository, DoctorRepository>();
         services.AddScoped<IAppointmentRepository, AppointmentRepository>();
