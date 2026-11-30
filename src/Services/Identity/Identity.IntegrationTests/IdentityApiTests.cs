@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using CityServicesHub.IntegrationTests;
+using Identity.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Identity.IntegrationTests;
@@ -227,6 +228,47 @@ public class IdentityApiTests : IClassFixture<IdentityApiFixture>
         login.GetProperty("user").GetProperty("roles").EnumerateArray().Select(r => r.GetString())
             .Should().BeEquivalentTo("Citizen", "HealthWorker");
     }
+
+    // ---- cuentas de demostración ----
+
+    [Theory]
+    [InlineData(DemoUsersSeeder.AdministratorEmail, "Administrator")]
+    [InlineData(DemoUsersSeeder.HealthWorkerEmail, "HealthWorker")]
+    public async Task DemoUsers_CanLogInWithTheirRole(string email, string role)
+    {
+        var response = await LoginAsync(email, IdentityApiFixture.DemoUsersPassword);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ReadJsonAsync(response)).GetProperty("user").GetProperty("roles").EnumerateArray().Select(r => r.GetString())
+            .Should().Contain(role);
+    }
+
+    [Fact]
+    public async Task TheDemoAdministrator_CanUseTheAdministratorOnlyEndpoint_AndACitizenCannot()
+    {
+        var admin = await ReadJsonAsync(await LoginAsync(DemoUsersSeeder.AdministratorEmail, IdentityApiFixture.DemoUsersPassword));
+        var adminToken = admin.GetProperty("accessToken").GetString()!;
+        var (citizenEmail, citizenId) = await RegisterAsync();
+        var citizenToken = (await ReadJsonAsync(await LoginAsync(citizenEmail))).GetProperty("accessToken").GetString()!;
+
+        (await GetAsync($"/{citizenId}", adminToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await GetAsync($"/{citizenId}", citizenToken)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task DemoUsers_AreNotDuplicated_AndNothingIsCreatedWithoutAPassword()
+    {
+        (await _api.RunDemoUsersSeedAsync(IdentityApiFixture.DemoUsersPassword)).Should().Be(0, "ya existían");
+        (await _api.RunDemoUsersSeedAsync(null)).Should().Be(0);
+        (await _api.RunDemoUsersSeedAsync("   ")).Should().Be(0);
+
+        var count = await _api.WithDbAsync(db => db.Users.CountAsync(u => u.Email.Value == DemoUsersSeeder.AdministratorEmail));
+        count.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task DemoUsers_RejectAWrongPassword() =>
+        (await LoginAsync(DemoUsersSeeder.AdministratorEmail, "Not-The-Password1!")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
     // ---- two-factor authentication ----
 

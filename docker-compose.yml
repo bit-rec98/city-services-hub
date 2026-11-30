@@ -78,6 +78,9 @@ services:
       - ASPNETCORE_URLS=http://+:80
       - ConnectionStrings__IdentityDb=Host=postgres;Port=5432;Database=identity_db;Username=identity_user;Password=${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in .env}
       - Database__MigrateOnStartup=true
+      # Cuentas de demostración con rol de personal (admin.demo@ y staff.demo@example.com). Solo demo/desarrollo.
+      - Seed__DemoData=true
+      - Seed__DemoUsersPassword=${DEMO_USERS_PASSWORD:?Set DEMO_USERS_PASSWORD in .env}
       - JwtSettings__SecretKey=${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
       - ConnectionStrings__Redis=redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     ports:
