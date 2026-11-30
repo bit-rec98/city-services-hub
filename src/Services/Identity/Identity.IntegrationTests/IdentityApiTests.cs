@@ -211,6 +211,23 @@ public class IdentityApiTests : IClassFixture<IdentityApiFixture>
             .Should().Be(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task ARoleAddedToAnAlreadyLoadedUser_IsSavedAndAppearsInTheToken()
+    {
+        var (email, userId) = await RegisterAsync();
+        await _api.WithDbAsync(async db =>
+        {
+            var user = await db.Users.FirstAsync(u => u.Id == userId);
+            user.AddRole(Identity.Domain.Enums.UserRole.HealthWorker); // cambio en una lista ya cargada y rastreada
+            return await db.SaveChangesAsync();
+        });
+
+        var login = await ReadJsonAsync(await LoginAsync(email));
+
+        login.GetProperty("user").GetProperty("roles").EnumerateArray().Select(r => r.GetString())
+            .Should().BeEquivalentTo("Citizen", "HealthWorker");
+    }
+
     // ---- two-factor authentication ----
 
     [Fact]
