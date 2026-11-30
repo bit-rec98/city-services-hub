@@ -359,6 +359,60 @@ public class AppointmentRepository : IAppointmentRepository
         return await query.AnyAsync(cancellationToken);
     }
 
+    public async Task<bool> HasUpcomingAsync(
+        Guid doctorId,
+        Guid? healthCenterId,
+        DayOfWeek? dayOfWeek,
+        DateTime fromDate,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _context.Appointments
+            .Where(a => a.DoctorId == doctorId &&
+                       a.ScheduledDate >= fromDate.Date &&
+                       a.Status != AppointmentStatus.Cancelled &&
+                       a.Status != AppointmentStatus.Completed &&
+                       a.Status != AppointmentStatus.NoShow);
+
+        if (healthCenterId.HasValue)
+            query = query.Where(a => a.HealthCenterId == healthCenterId.Value);
+
+        if (dayOfWeek.HasValue)
+            query = query.Where(a => a.ScheduledDate.DayOfWeek == dayOfWeek.Value);
+
+        return await query.AnyAsync(cancellationToken);
+    }
+
+    public async Task<(IReadOnlyList<Appointment> Items, int TotalCount)> SearchAsync(
+        AppointmentSearchCriteria criteria,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _context.Appointments.AsQueryable();
+
+        if (criteria.From.HasValue)
+            query = query.Where(a => a.ScheduledDate >= criteria.From.Value.Date);
+        if (criteria.To.HasValue)
+            query = query.Where(a => a.ScheduledDate <= criteria.To.Value.Date);
+        if (criteria.DoctorId.HasValue)
+            query = query.Where(a => a.DoctorId == criteria.DoctorId.Value);
+        if (criteria.HealthCenterId.HasValue)
+            query = query.Where(a => a.HealthCenterId == criteria.HealthCenterId.Value);
+        if (criteria.PatientId.HasValue)
+            query = query.Where(a => a.PatientId == criteria.PatientId.Value);
+        if (criteria.Status.HasValue)
+            query = query.Where(a => a.Status == criteria.Status.Value);
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderBy(a => a.ScheduledDate).ThenBy(a => a.StartTime).ThenBy(a => a.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, total);
+    }
+
     public async Task<IEnumerable<Appointment>> GetByDateRangeAsync(
         DateTime startDate, 
         DateTime endDate, 

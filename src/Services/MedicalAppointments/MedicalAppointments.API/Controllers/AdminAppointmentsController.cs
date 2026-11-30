@@ -1,5 +1,9 @@
+using CityServicesHub.BuildingBlocks.Common.Application;
 using MediatR;
+using MedicalAppointments.Application.Admin;
 using MedicalAppointments.Application.Commands;
+using MedicalAppointments.Application.DTOs;
+using MedicalAppointments.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -18,6 +22,28 @@ public class AdminAppointmentsController : ControllerBase
     public AdminAppointmentsController(IMediator mediator)
     {
         _mediator = mediator;
+    }
+
+    /// <summary>
+    /// Busca turnos de cualquier paciente, con filtros y paginación (personal de salud o administrador).
+    /// </summary>
+    [HttpGet]
+    [Authorize(Policy = AppointmentsPolicies.Staff)]
+    [ProducesResponseType(typeof(PagedResult<AppointmentDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> Search(
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        [FromQuery] Guid? doctorId = null,
+        [FromQuery] Guid? healthCenterId = null,
+        [FromQuery] Guid? patientId = null,
+        [FromQuery] AppointmentStatus? status = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20)
+    {
+        var result = await _mediator.Send(new SearchAppointmentsQuery(from, to, doctorId, healthCenterId, patientId, status, page, pageSize));
+        return result.IsSuccess ? Ok(result.Value) : this.ToErrorResponse(result.Error);
     }
 
     /// <summary>

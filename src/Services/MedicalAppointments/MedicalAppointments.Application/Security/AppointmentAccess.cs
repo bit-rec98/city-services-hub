@@ -28,6 +28,9 @@ public static class AppointmentAccess
     public static readonly Error Unauthenticated =
         new("Appointment.Unauthenticated", "No se pudo identificar al usuario autenticado.");
 
+    public static readonly Error AdministratorForbidden =
+        new("Appointment.Forbidden", "Solo los administradores pueden realizar esta acción.");
+
     public static readonly Error StaffForbidden =
         new("Appointment.Forbidden", "Solo el personal de salud o los administradores pueden realizar esta acción.");
 

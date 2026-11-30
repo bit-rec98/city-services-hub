@@ -61,12 +61,14 @@ public class HealthCenter : AggregateRoot
         string name,
         string address,
         string city,
+        string province,
         string? phoneNumber,
         string? email)
     {
         Name = name;
         Address = address;
         City = city;
+        Province = province;
         PhoneNumber = phoneNumber;
         Email = email;
     }

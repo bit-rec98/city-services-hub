@@ -14,7 +14,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseSerilogLogging();
 
 // Agregar servicios
-builder.Services.AddControllers();
+// Los enums aceptan su nombre o su número en el JSON ("Monday" o 1)
+builder.Services.AddControllers()
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
