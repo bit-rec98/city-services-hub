@@ -1,9 +1,11 @@
 using CityServicesHub.IntegrationTests;
 using MedicalAppointments.Domain.Entities;
 using MedicalAppointments.Domain.Enums;
+using MedicalAppointments.Domain.ValueObjects;
 using MedicalAppointments.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 
@@ -50,12 +52,39 @@ public sealed class AppointmentsApiFixture : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<MedicalAppointmentsDbContext>();
 
         var doctor = Doctor.Create("Ana", "García", $"MP-{Guid.NewGuid():N}", MedicalSpecialty.GeneralMedicine);
+        doctor.SetDefaultAppointmentDuration(30);
         var center = HealthCenter.Create("Centro 1", $"C-{Guid.NewGuid():N}"[..20], "Calle 1", "Córdoba", "Córdoba");
+
+        // El médico atiende en el centro todos los días de 00:00 a 23:30 (franjas de 30 minutos): así
+        // cualquier horario "en punto" o "y media" de las pruebas es una franja válida.
+        doctor.AssignToHealthCenter(center.Id);
+        foreach (var day in Enum.GetValues<DayOfWeek>())
+            doctor.AddSchedule(new DoctorSchedule(doctor.Id, center.Id, day, TimeSlot.Create(0, 0, 23, 30)));
+
         db.Doctors.Add(doctor);
         db.HealthCenters.Add(center);
         await db.SaveChangesAsync();
 
         return (doctor.Id, center.Id);
+    }
+
+    /// <summary>Borra los horarios de un médico, para simular una base sembrada antes de que existieran.</summary>
+    public async Task RemoveSchedulesOfAsync(Guid doctorId)
+    {
+        using var scope = _factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MedicalAppointmentsDbContext>();
+        var doctor = await db.Doctors.Include(d => d.Schedules).SingleAsync(d => d.Id == doctorId);
+        foreach (var schedule in doctor.Schedules.ToList())
+            doctor.RemoveSchedule(schedule.Id);
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Cantidad de horarios de un médico.</summary>
+    public async Task<int> CountSchedulesOfAsync(Guid doctorId)
+    {
+        using var scope = _factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MedicalAppointmentsDbContext>();
+        return await db.Set<DoctorSchedule>().CountAsync(s => s.DoctorId == doctorId);
     }
 
     /// <summary>Vuelve a ejecutar la carga de datos de demostración y dice si cargó algo.</summary>

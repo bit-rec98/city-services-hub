@@ -70,6 +70,10 @@ public class MedicalAppointmentsDbContext : DbContext
         {
             entity.ToTable("DoctorSchedules");
             entity.HasKey(e => e.Id);
+
+            // El Id lo asigna el dominio (Guid.NewGuid()): sin esto EF cree que un horario nuevo ya
+            // existe y emite un UPDATE en lugar de un INSERT.
+            entity.Property(e => e.Id).ValueGeneratedNever();
             
             entity.OwnsOne(e => e.TimeSlot, ts =>
             {

@@ -41,8 +41,10 @@ public class CreateAppointmentCommandValidator : AbstractValidator<CreateAppoint
         RuleFor(x => x.AttentionType)
             .IsInEnum().WithMessage("El tipo de atención no es válido.");
 
+        // Filtro grueso (tolera la zona horaria del servidor). La regla exacta de "fecha y hora futuras"
+        // la aplica BookingRules con el reloj de la zona del centro de salud.
         RuleFor(x => x.ScheduledDate)
-            .Must(date => date.Date >= DateTime.Today)
+            .Must(date => date.Date >= DateTime.UtcNow.Date.AddDays(-1))
             .WithMessage("La fecha del turno no puede ser pasada.");
 
         RuleFor(x => x.DurationMinutes)

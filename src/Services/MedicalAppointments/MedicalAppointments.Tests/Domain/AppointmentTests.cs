@@ -46,7 +46,7 @@ public class AppointmentTests
     public void Create_WithPastDate_ShouldThrowException()
     {
         // Arrange
-        var pastDate = DateTime.Today.AddDays(-1);
+        var pastDate = DateTime.Today.AddDays(-3); // el dominio solo rechaza fechas claramente pasadas; la hora exacta la valida la aplicación
 
         // Act
         var act = () => Appointment.Create(
@@ -147,7 +147,7 @@ public class AppointmentTests
     {
         // Arrange
         var appointment = CreateValidAppointment();
-        var pastDate = DateTime.Today.AddDays(-1);
+        var pastDate = DateTime.Today.AddDays(-3); // el dominio solo rechaza fechas claramente pasadas; la hora exacta la valida la aplicación
 
         // Act
         var act = () => appointment.Reschedule(pastDate, new TimeOnly(10, 0));

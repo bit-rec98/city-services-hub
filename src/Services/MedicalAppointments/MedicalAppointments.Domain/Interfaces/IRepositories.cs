@@ -37,5 +37,6 @@ public interface IAppointmentRepository : IRepository<Appointment>
     Task<IEnumerable<Appointment>> GetUpcomingByPatientAsync(Guid patientId, CancellationToken cancellationToken = default);
     Task<IEnumerable<Appointment>> GetPendingRemindersAsync(DateTime reminderDate, CancellationToken cancellationToken = default);
     Task<bool> HasConflictAsync(Guid doctorId, DateTime date, TimeOnly startTime, TimeOnly endTime, Guid? excludeAppointmentId = null, CancellationToken cancellationToken = default);
+    Task<bool> HasPatientConflictAsync(Guid patientId, DateTime date, TimeOnly startTime, TimeOnly endTime, Guid? excludeAppointmentId = null, CancellationToken cancellationToken = default);
     Task<IEnumerable<Appointment>> GetByDateRangeAsync(DateTime startDate, DateTime endDate, CancellationToken cancellationToken = default);
 }

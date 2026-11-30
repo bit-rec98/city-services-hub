@@ -138,7 +138,13 @@ public class DoctorRepository : IDoctorRepository
 
     public async Task UpdateAsync(Doctor entity, CancellationToken cancellationToken = default)
     {
-        _context.Doctors.Update(entity);
+        // Si el médico ya está rastreado (se cargó en esta petición), SaveChanges detecta sus cambios y
+        // los horarios nuevos. Update() marcaría los horarios nuevos como modificados y fallaría.
+        if (_context.Entry(entity).State == EntityState.Detached)
+        {
+            _context.Doctors.Update(entity);
+        }
+
         await _context.SaveChangesAsync(cancellationToken);
     }
 
@@ -325,6 +331,27 @@ public class AppointmentRepository : IAppointmentRepository
                        a.ScheduledDate == date.Date &&
                        a.Status != AppointmentStatus.Cancelled &&
                        ((a.StartTime < endTime && a.EndTime > startTime)));
+
+        if (excludeAppointmentId.HasValue)
+            query = query.Where(a => a.Id != excludeAppointmentId.Value);
+
+        return await query.AnyAsync(cancellationToken);
+    }
+
+    public async Task<bool> HasPatientConflictAsync(
+        Guid patientId,
+        DateTime date,
+        TimeOnly startTime,
+        TimeOnly endTime,
+        Guid? excludeAppointmentId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _context.Appointments
+            .Where(a => a.PatientId == patientId &&
+                       a.ScheduledDate == date.Date &&
+                       a.Status != AppointmentStatus.Cancelled &&
+                       a.Status != AppointmentStatus.NoShow &&
+                       a.StartTime < endTime && a.EndTime > startTime);
 
         if (excludeAppointmentId.HasValue)
             query = query.Where(a => a.Id != excludeAppointmentId.Value);

@@ -92,7 +92,7 @@ public class Appointment : AggregateRoot
         AttentionType attentionType = AttentionType.InPerson,
         string? reason = null)
     {
-        if (scheduledDate.Date < DateTime.Today)
+        if (scheduledDate.Date < EarliestAcceptableDate)
             throw new ArgumentException("No se puede agendar un turno en una fecha pasada.");
 
         var appointment = new Appointment(
@@ -120,6 +120,13 @@ public class Appointment : AggregateRoot
 
         return appointment;
     }
+
+    /// <summary>
+    /// Fecha más antigua que el dominio acepta. Es una salvaguarda gruesa contra fechas claramente
+    /// pasadas que tolera la diferencia de zona horaria del servidor (un día). La regla fina (fecha y
+    /// hora contra el reloj de la zona del centro) la aplica la capa de aplicación al reservar.
+    /// </summary>
+    private static DateTime EarliestAcceptableDate => DateTime.UtcNow.Date.AddDays(-1);
 
     public void SetPatientContact(string? phoneNumber, string? email)
     {
@@ -157,7 +164,7 @@ public class Appointment : AggregateRoot
             or AppointmentStatus.Cancelled or AppointmentStatus.NoShow)
             throw new InvalidOperationException("No se puede reprogramar un turno completado, en progreso, cancelado o ausente.");
 
-        if (newDate.Date < DateTime.Today)
+        if (newDate.Date < EarliestAcceptableDate)
             throw new ArgumentException("No se puede reprogramar a una fecha pasada.");
 
         var oldDate = ScheduledDate;

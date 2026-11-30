@@ -55,12 +55,39 @@ public class AppointmentsController : ControllerBase
             return result.Error.Code switch
             {
                 "Appointment.Conflict" => Conflict(new { message = result.Error.Message }),
+                "Appointment.PatientConflict" => Conflict(new { message = result.Error.Message }),
                 _ => BadRequest(new { message = result.Error.Message })
             };
         }
 
         _logger.LogInformation("Turno creado: {AppointmentId}", result.Value.Id);
         return CreatedAtAction(nameof(GetAppointment), new { id = result.Value.Id }, result.Value);
+    }
+
+    /// <summary>
+    /// Franjas libres de un médico en un centro de salud y un día.
+    /// </summary>
+    [HttpGet("available-slots")]
+    [Authorize]
+    [ProducesResponseType(typeof(IEnumerable<AvailableSlotDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetAvailableSlots(
+        [FromQuery] Guid doctorId,
+        [FromQuery] Guid healthCenterId,
+        [FromQuery] DateTime date,
+        [FromQuery] int? specialty = null)
+    {
+        var query = new GetAvailableSlotsQuery(
+            doctorId,
+            healthCenterId,
+            date,
+            specialty.HasValue ? (MedicalAppointments.Domain.Enums.MedicalSpecialty)specialty : null);
+        var result = await _mediator.Send(query);
+
+        if (result.IsFailure)
+            return NotFound(new { message = result.Error.Message });
+
+        return Ok(result.Value);
     }
 
     /// <summary>

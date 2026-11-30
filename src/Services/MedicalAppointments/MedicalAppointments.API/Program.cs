@@ -25,7 +25,7 @@ builder.Services.AddCityServicesJwtAuthentication(builder.Configuration);
 builder.Services.AddCityServicesCurrentUser();
 
 // Servicios de capas Application e Infrastructure
-builder.Services.AddMedicalAppointmentsApplication();
+builder.Services.AddMedicalAppointmentsApplication(builder.Configuration["Booking:TimeZoneId"]);
 builder.Services.AddMedicalAppointmentsInfrastructure(builder.Configuration);
 
 // Bus de eventos (Redis Streams): publica los eventos de turnos para otros servicios
