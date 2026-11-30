@@ -29,6 +29,12 @@ public sealed class EventBusOptions
     /// <summary>Un mensaje sin confirmar durante este tiempo se reclama y se reintenta.</summary>
     public int ClaimIdleSeconds { get; set; } = 30;
 
+    /// <summary>
+    /// Tiempo máximo de espera de cada operación y de la conexión con Redis. Acota cuánto se retrasa
+    /// una petición HTTP que publica un evento cuando Redis no responde.
+    /// </summary>
+    public int RedisTimeoutMilliseconds { get; set; } = 2_000;
+
     /// <summary>Intentos de entrega antes de mover el mensaje al stream de fallidos.</summary>
     public int MaxDeliveryAttempts { get; set; } = 5;
 }

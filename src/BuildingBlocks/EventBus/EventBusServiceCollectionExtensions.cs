@@ -23,8 +23,14 @@ public static class EventBusServiceCollectionExtensions
             var connectionString = configuration.GetConnectionString("Redis")
                 ?? throw new InvalidOperationException("ConnectionStrings:Redis no está configurado.");
 
+            var timeout = (configuration.GetSection(EventBusOptions.SectionName).Get<EventBusOptions>() ?? new EventBusOptions())
+                .RedisTimeoutMilliseconds;
+
             var redisOptions = ConfigurationOptions.Parse(connectionString);
             redisOptions.AbortOnConnectFail = false; // reintenta en segundo plano en lugar de fallar al arrancar
+            redisOptions.ConnectTimeout = timeout;
+            redisOptions.SyncTimeout = timeout;
+            redisOptions.AsyncTimeout = timeout;
             return ConnectionMultiplexer.Connect(redisOptions);
         });
 
