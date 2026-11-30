@@ -108,6 +108,10 @@ namespace Notifications.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("sent_at");
 
+                    b.Property<Guid?>("SourceEventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_event_id");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer")
                         .HasColumnName("status");
@@ -144,6 +148,11 @@ namespace Notifications.Infrastructure.Migrations
 
                     b.HasIndex("ScheduledFor")
                         .HasDatabaseName("ix_notifications_scheduled_for");
+
+                    b.HasIndex("SourceEventId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_notifications_source_event_id")
+                        .HasFilter("source_event_id IS NOT NULL");
 
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_notifications_status");

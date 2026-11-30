@@ -29,6 +29,9 @@ public static class DependencyInjection
         services.AddEventHandler<AppointmentCreatedIntegrationEvent, AppointmentCreatedNotificationHandler>();
         services.AddEventHandler<AppointmentConfirmedIntegrationEvent, AppointmentConfirmedNotificationHandler>();
         services.AddEventHandler<AppointmentCancelledIntegrationEvent, AppointmentCancelledNotificationHandler>();
+        services.AddEventHandler<AppointmentRescheduledIntegrationEvent, AppointmentRescheduledNotificationHandler>();
+        services.AddEventHandler<AppointmentCompletedIntegrationEvent, AppointmentCompletedNotificationHandler>();
+        services.AddEventHandler<AppointmentNoShowIntegrationEvent, AppointmentNoShowNotificationHandler>();
 
         return services;
     }

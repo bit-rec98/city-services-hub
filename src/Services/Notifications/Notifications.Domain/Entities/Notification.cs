@@ -18,6 +18,12 @@ public class Notification : AuditableEntity
     public string? TemplateId { get; private set; }
     public string? ReferenceType { get; private set; }
     public Guid? ReferenceId { get; private set; }
+
+    /// <summary>
+    /// Id del evento de integración que originó la notificación. Es único: garantiza que un mismo evento,
+    /// entregado más de una vez, no cree dos notificaciones.
+    /// </summary>
+    public Guid? SourceEventId { get; private set; }
     public DateTime? SentAt { get; private set; }
     public DateTime? ReadAt { get; private set; }
     public DateTime? ScheduledFor { get; private set; }
@@ -38,7 +44,8 @@ public class Notification : AuditableEntity
         string? templateId = null,
         string? referenceType = null,
         Guid? referenceId = null,
-        DateTime? scheduledFor = null)
+        DateTime? scheduledFor = null,
+        Guid? sourceEventId = null)
     {
         var notification = new Notification
         {
@@ -54,6 +61,7 @@ public class Notification : AuditableEntity
             TemplateId = templateId,
             ReferenceType = referenceType,
             ReferenceId = referenceId,
+            SourceEventId = sourceEventId,
             ScheduledFor = scheduledFor,
             RetryCount = 0
         };

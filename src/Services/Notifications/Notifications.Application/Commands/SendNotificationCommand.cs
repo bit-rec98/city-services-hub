@@ -18,5 +18,6 @@ public record SendNotificationCommand(
     string? TemplateId = null,
     string? ReferenceType = null,
     Guid? ReferenceId = null,
-    DateTime? ScheduledFor = null
+    DateTime? ScheduledFor = null,
+    Guid? SourceEventId = null
 ) : ICommand<NotificationDto>;

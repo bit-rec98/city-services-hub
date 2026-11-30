@@ -37,7 +37,8 @@ public class SendNotificationCommandHandler : ICommandHandler<SendNotificationCo
             request.TemplateId,
             request.ReferenceType,
             request.ReferenceId,
-            request.ScheduledFor);
+            request.ScheduledFor,
+            request.SourceEventId);
 
         await _repository.AddAsync(notification, cancellationToken);
 

@@ -9,8 +9,9 @@ namespace Notifications.Application.Events;
 
 /// <summary>
 /// Convierte un evento de turno en una notificación in-app para el paciente. Los eventos se
-/// entregan al menos una vez, así que el manejador es idempotente: si ya existe la notificación de
-/// ese tipo de evento para ese turno, no crea otra.
+/// entregan al menos una vez, así que el manejador es idempotente: si ya existe una notificación
+/// creada a partir de ese mismo evento (por su id), no crea otra. Hay una restricción única en la base
+/// que lo garantiza también ante procesamientos simultáneos.
 /// </summary>
 public abstract class AppointmentNotificationHandler<TEvent> : IIntegrationEventHandler<TEvent>
     where TEvent : AppointmentIntegrationEvent
@@ -30,11 +31,7 @@ public abstract class AppointmentNotificationHandler<TEvent> : IIntegrationEvent
 
     public async Task HandleAsync(TEvent @event, CancellationToken cancellationToken = default)
     {
-        // La clave de deduplicación es (turno, tipo de evento): cada tipo ocurre una vez por turno.
-        var alreadyNotified = await _repository.ExistsForReferenceAsync(
-            AppointmentReferenceType, @event.AppointmentId, @event.EventType, cancellationToken);
-
-        if (alreadyNotified)
+        if (await _repository.ExistsForSourceEventAsync(@event.Id, cancellationToken))
             return;
 
         var (title, content, priority) = Describe(@event);
@@ -49,7 +46,8 @@ public abstract class AppointmentNotificationHandler<TEvent> : IIntegrationEvent
                 Priority: priority,
                 TemplateId: @event.EventType,
                 ReferenceType: AppointmentReferenceType,
-                ReferenceId: @event.AppointmentId),
+                ReferenceId: @event.AppointmentId,
+                SourceEventId: @event.Id),
             cancellationToken);
 
         if (result.IsFailure)
@@ -84,6 +82,40 @@ public sealed class AppointmentConfirmedNotificationHandler : AppointmentNotific
         "Turno confirmado",
         $"Tu turno con {e.DoctorName} en {e.HealthCenterName} fue confirmado para {When(e)}.",
         NotificationPriority.Normal);
+}
+
+public sealed class AppointmentRescheduledNotificationHandler : AppointmentNotificationHandler<AppointmentRescheduledIntegrationEvent>
+{
+    public AppointmentRescheduledNotificationHandler(ISender sender, INotificationRepository repository)
+        : base(sender, repository) { }
+
+    protected override (string, string, NotificationPriority) Describe(AppointmentRescheduledIntegrationEvent e) => (
+        "Turno reprogramado",
+        $"Tu turno con {e.DoctorName} en {e.HealthCenterName} se reprogramó del {e.PreviousScheduledDate:dd/MM/yyyy} a las {e.PreviousStartTime} " +
+        $"para {When(e)}. Recordá confirmarlo.",
+        NotificationPriority.High);
+}
+
+public sealed class AppointmentCompletedNotificationHandler : AppointmentNotificationHandler<AppointmentCompletedIntegrationEvent>
+{
+    public AppointmentCompletedNotificationHandler(ISender sender, INotificationRepository repository)
+        : base(sender, repository) { }
+
+    protected override (string, string, NotificationPriority) Describe(AppointmentCompletedIntegrationEvent e) => (
+        "Atención finalizada",
+        $"Se registró la atención de tu turno con {e.DoctorName} en {e.HealthCenterName} del {e.ScheduledDate:dd/MM/yyyy}.",
+        NotificationPriority.Normal);
+}
+
+public sealed class AppointmentNoShowNotificationHandler : AppointmentNotificationHandler<AppointmentNoShowIntegrationEvent>
+{
+    public AppointmentNoShowNotificationHandler(ISender sender, INotificationRepository repository)
+        : base(sender, repository) { }
+
+    protected override (string, string, NotificationPriority) Describe(AppointmentNoShowIntegrationEvent e) => (
+        "Ausencia registrada",
+        $"Se registró que no asististe a tu turno con {e.DoctorName} en {e.HealthCenterName} previsto para {When(e)}.",
+        NotificationPriority.High);
 }
 
 public sealed class AppointmentCancelledNotificationHandler : AppointmentNotificationHandler<AppointmentCancelledIntegrationEvent>

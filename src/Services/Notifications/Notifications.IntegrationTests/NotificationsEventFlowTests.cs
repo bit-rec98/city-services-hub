@@ -123,6 +123,54 @@ public class NotificationsEventFlowTests : IClassFixture<NotificationsApiFixture
     }
 
     [Fact]
+    public async Task RescheduleCompletionAndNoShowEvents_AlsoBecomeNotifications()
+    {
+        var patient = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var appointment = Guid.NewGuid();
+
+        await _api.PublishAsync(new AppointmentRescheduledIntegrationEvent
+        {
+            AppointmentId = appointment, PatientId = patient, DoctorName = "Dra. García", HealthCenterName = "Centro 1",
+            ScheduledDate = new DateTime(2026, 12, 22), StartTime = "11:00",
+            PreviousScheduledDate = new DateTime(2026, 12, 15), PreviousStartTime = "10:30"
+        });
+        await _api.PublishAsync(new AppointmentCompletedIntegrationEvent
+        {
+            AppointmentId = appointment, PatientId = patient, DoctorName = "Dra. García", HealthCenterName = "Centro 1",
+            ScheduledDate = new DateTime(2026, 12, 22), StartTime = "11:00"
+        });
+        await _api.PublishAsync(new AppointmentNoShowIntegrationEvent
+        {
+            AppointmentId = Guid.NewGuid(), PatientId = other, DoctorName = "Dra. García", HealthCenterName = "Centro 1",
+            ScheduledDate = new DateTime(2026, 12, 23), StartTime = "09:00"
+        });
+
+        var items = await WaitForNotificationsAsync(patient, 2);
+        items.Select(i => i.GetProperty("title").GetString()).Should().BeEquivalentTo("Turno reprogramado", "Atención finalizada");
+        (await WaitForNotificationsAsync(other, 1)).Single().GetProperty("title").GetString().Should().Be("Ausencia registrada");
+    }
+
+    [Fact]
+    public async Task TwoReschedulesOfTheSameAppointment_ProduceTwoNotifications()
+    {
+        // La idempotencia es por evento, no por turno: cada reprogramación es un evento distinto.
+        var patient = Guid.NewGuid();
+        var appointment = Guid.NewGuid();
+        AppointmentRescheduledIntegrationEvent Reschedule(string time) => new()
+        {
+            AppointmentId = appointment, PatientId = patient, DoctorName = "Dra. García", HealthCenterName = "Centro 1",
+            ScheduledDate = new DateTime(2026, 12, 22), StartTime = time,
+            PreviousScheduledDate = new DateTime(2026, 12, 15), PreviousStartTime = "10:30"
+        };
+
+        await _api.PublishAsync(Reschedule("11:00"));
+        await _api.PublishAsync(Reschedule("12:00"));
+
+        (await WaitForNotificationsAsync(patient, 2)).Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task NotificationsAreVisibleOnlyToTheirPatient()
     {
         var patient = Guid.NewGuid();
