@@ -320,6 +320,62 @@ public class AppointmentsApiTests : IClassFixture<AppointmentsApiFixture>
         final.GetProperty("cancellationReason").GetString().Should().Be("ya no puedo");
     }
 
+    // ---- eventos publicados en Redis Streams ----
+
+    [Fact]
+    public async Task Create_PublishesACreatedEventToTheStream()
+    {
+        var (doctor, center) = await NewDoctorAsync();
+        var patient = Guid.NewGuid();
+        var id = await CreateAppointmentAsync(TestJwt.Create(patient, Citizen), doctor, center, "11:00:00");
+
+        var events = await _api.EventsForAsync(id);
+
+        var created = events.Should().ContainSingle().Subject;
+        created.Type.Should().Be("AppointmentCreatedIntegrationEvent");
+        using var payload = JsonDocument.Parse(created.Payload);
+        payload.RootElement.GetProperty("appointmentId").GetGuid().Should().Be(id);
+        payload.RootElement.GetProperty("patientId").GetGuid().Should().Be(patient);
+        payload.RootElement.GetProperty("startTime").GetString().Should().Be("11:00");
+        payload.RootElement.GetProperty("doctorName").GetString().Should().Contain("García");
+    }
+
+    [Fact]
+    public async Task ConfirmThenCancel_PublishEventsInOrder_WithTheCancellationReason()
+    {
+        var (doctor, center) = await NewDoctorAsync();
+        var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+        var id = await CreateAppointmentAsync(token, doctor, center);
+
+        await SendAsync(HttpMethod.Post, $"/appointments/{id}/confirm", token);
+        await SendAsync(HttpMethod.Post, $"/appointments/{id}/cancel", token, new { reason = "viaje inesperado" });
+
+        var events = await _api.EventsForAsync(id);
+        events.Select(e => e.Type).Should().Equal(
+            "AppointmentCreatedIntegrationEvent",
+            "AppointmentConfirmedIntegrationEvent",
+            "AppointmentCancelledIntegrationEvent");
+        events[2].Payload.Should().Contain("viaje inesperado");
+    }
+
+    [Fact]
+    public async Task RejectedRequests_PublishNothing()
+    {
+        var (doctor, center) = await NewDoctorAsync();
+        var ownerToken = TestJwt.Create(Guid.NewGuid(), Citizen);
+        var intruderToken = TestJwt.Create(Guid.NewGuid(), Citizen);
+        var id = await CreateAppointmentAsync(ownerToken, doctor, center);
+        var before = await _api.EventStreamLengthAsync();
+
+        await SendAsync(HttpMethod.Post, "/appointments", ownerToken, NewAppointment(doctor, center, patientName: "")); // 400
+        await SendAsync(HttpMethod.Post, "/appointments", ownerToken, NewAppointment(doctor, center)); // 409 (mismo horario)
+        await SendAsync(HttpMethod.Post, $"/appointments/{id}/confirm", intruderToken); // 404
+        await SendAsync(HttpMethod.Post, $"/appointments/{id}/cancel", intruderToken, new { reason = "x" }); // 404
+        await SendAsync(HttpMethod.Post, $"/appointments/{id}/cancel", ownerToken, new { reason = "" }); // 400
+
+        (await _api.EventStreamLengthAsync()).Should().Be(before);
+    }
+
     [Fact]
     public async Task HealthCenters_AreListedWithoutAuthentication()
     {
