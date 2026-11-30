@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\EventBus\EventBus.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Logging\Logging.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Security\Security.csproj" />
     <ProjectReference Include="..\MedicalAppointments.Application\MedicalAppointments.Application.csproj" />

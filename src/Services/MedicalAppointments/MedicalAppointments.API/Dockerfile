@@ -10,6 +10,7 @@ COPY ["src/Services/MedicalAppointments/MedicalAppointments.Infrastructure/Medic
 COPY ["src/BuildingBlocks/Common/Common.csproj", "src/BuildingBlocks/Common/"]
 COPY ["src/BuildingBlocks/Logging/Logging.csproj", "src/BuildingBlocks/Logging/"]
 COPY ["src/BuildingBlocks/Security/Security.csproj", "src/BuildingBlocks/Security/"]
+COPY ["src/BuildingBlocks/EventBus/EventBus.csproj", "src/BuildingBlocks/EventBus/"]
 
 # Restaurar dependencias
 RUN dotnet restore "src/Services/MedicalAppointments/MedicalAppointments.API/MedicalAppointments.API.csproj"

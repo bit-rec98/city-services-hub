@@ -1,4 +1,6 @@
 using CityServicesHub.BuildingBlocks.Common.Interfaces;
+using CityServicesHub.BuildingBlocks.EventBus.Abstractions;
+using CityServicesHub.BuildingBlocks.EventBus.Contracts;
 using MedicalAppointments.Application.Commands;
 using MedicalAppointments.Application.Queries;
 using MedicalAppointments.Domain.Entities;
@@ -17,6 +19,7 @@ public class AppointmentAuthorizationTests
     private readonly Mock<IAppointmentRepository> _appointments = new();
     private readonly Mock<IDoctorRepository> _doctors = new();
     private readonly Mock<IHealthCenterRepository> _healthCenters = new();
+    private readonly Mock<IEventBus> _eventBus = new();
 
     private static Mock<ICurrentUserService> UserWith(Guid? userId, params string[] roles)
     {
@@ -170,7 +173,7 @@ public class AppointmentAuthorizationTests
     public async Task Confirm_AsOtherUser_ReturnsNotFoundAndDoesNotModify()
     {
         var appointment = ScheduledAppointmentOf(_ownerId);
-        var handler = new ConfirmAppointmentCommandHandler(_appointments.Object, UserWith(_otherUserId, "Citizen").Object);
+        var handler = new ConfirmAppointmentCommandHandler(_appointments.Object, UserWith(_otherUserId, "Citizen").Object, _eventBus.Object);
 
         var result = await handler.Handle(new ConfirmAppointmentCommand(appointment.Id), default);
 
@@ -185,7 +188,7 @@ public class AppointmentAuthorizationTests
     public async Task Confirm_AsOwner_ConfirmsAppointment()
     {
         var appointment = ScheduledAppointmentOf(_ownerId);
-        var handler = new ConfirmAppointmentCommandHandler(_appointments.Object, UserWith(_ownerId).Object);
+        var handler = new ConfirmAppointmentCommandHandler(_appointments.Object, UserWith(_ownerId).Object, _eventBus.Object);
 
         var result = await handler.Handle(new ConfirmAppointmentCommand(appointment.Id), default);
 
@@ -199,7 +202,7 @@ public class AppointmentAuthorizationTests
     public async Task Cancel_AsOtherUser_ReturnsNotFoundAndDoesNotModify()
     {
         var appointment = ScheduledAppointmentOf(_ownerId);
-        var handler = new CancelAppointmentCommandHandler(_appointments.Object, UserWith(_otherUserId, "Citizen").Object);
+        var handler = new CancelAppointmentCommandHandler(_appointments.Object, UserWith(_otherUserId, "Citizen").Object, _eventBus.Object);
 
         var result = await handler.Handle(new CancelAppointmentCommand(appointment.Id, "motivo"), default);
 
@@ -214,12 +217,87 @@ public class AppointmentAuthorizationTests
     public async Task Cancel_AsOwner_CancelsAppointment()
     {
         var appointment = ScheduledAppointmentOf(_ownerId);
-        var handler = new CancelAppointmentCommandHandler(_appointments.Object, UserWith(_ownerId).Object);
+        var handler = new CancelAppointmentCommandHandler(_appointments.Object, UserWith(_ownerId).Object, _eventBus.Object);
 
         var result = await handler.Handle(new CancelAppointmentCommand(appointment.Id, "motivo"), default);
 
         result.IsSuccess.Should().BeTrue();
         appointment.Status.Should().Be(AppointmentStatus.Cancelled);
+    }
+
+    // ---- eventos de integración ----
+
+    [Fact]
+    public async Task Confirm_AsOwner_PublishesAConfirmedEvent()
+    {
+        var appointment = ScheduledAppointmentOf(_ownerId);
+        var handler = new ConfirmAppointmentCommandHandler(_appointments.Object, UserWith(_ownerId).Object, _eventBus.Object);
+
+        await handler.Handle(new ConfirmAppointmentCommand(appointment.Id), default);
+
+        _eventBus.Verify(b => b.PublishAsync(
+            It.Is<AppointmentConfirmedIntegrationEvent>(e => e.AppointmentId == appointment.Id && e.PatientId == _ownerId),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Confirm_AsOtherUser_PublishesNothing()
+    {
+        var appointment = ScheduledAppointmentOf(_ownerId);
+        var handler = new ConfirmAppointmentCommandHandler(_appointments.Object, UserWith(_otherUserId, "Citizen").Object, _eventBus.Object);
+
+        await handler.Handle(new ConfirmAppointmentCommand(appointment.Id), default);
+
+        _eventBus.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Cancel_AsOwner_PublishesACancelledEventWithTheReason()
+    {
+        var appointment = ScheduledAppointmentOf(_ownerId);
+        var handler = new CancelAppointmentCommandHandler(_appointments.Object, UserWith(_ownerId).Object, _eventBus.Object);
+
+        await handler.Handle(new CancelAppointmentCommand(appointment.Id, "no puedo asistir"), default);
+
+        _eventBus.Verify(b => b.PublishAsync(
+            It.Is<AppointmentCancelledIntegrationEvent>(e =>
+                e.AppointmentId == appointment.Id && e.PatientId == _ownerId && e.Reason == "no puedo asistir"),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Cancel_AsOtherUser_PublishesNothing()
+    {
+        var appointment = ScheduledAppointmentOf(_ownerId);
+        var handler = new CancelAppointmentCommandHandler(_appointments.Object, UserWith(_otherUserId, "Citizen").Object, _eventBus.Object);
+
+        await handler.Handle(new CancelAppointmentCommand(appointment.Id, "x"), default);
+
+        _eventBus.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Create_PublishesACreatedEventForTheAuthenticatedPatient()
+    {
+        var handler = CreateHandler(UserWith(_ownerId, "Citizen").Object);
+
+        var result = await handler.Handle(CreateCommand(patientIdFromBody: _otherUserId), default);
+
+        result.IsSuccess.Should().BeTrue();
+        _eventBus.Verify(b => b.PublishAsync(
+            It.Is<AppointmentCreatedIntegrationEvent>(e =>
+                e.AppointmentId == result.Value.Id && e.PatientId == _ownerId && e.StartTime == "10:00"),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Create_Unauthenticated_PublishesNothing()
+    {
+        var handler = CreateHandler(UserWith(null).Object);
+
+        await handler.Handle(CreateCommand(_ownerId), default);
+
+        _eventBus.VerifyNoOtherCalls();
     }
 
     // ---- create ----
@@ -240,7 +318,7 @@ public class AppointmentAuthorizationTests
             .ReturnsAsync((Appointment a, CancellationToken _) => a);
 
         return new CreateAppointmentCommandHandler(
-            _appointments.Object, _doctors.Object, _healthCenters.Object, user);
+            _appointments.Object, _doctors.Object, _healthCenters.Object, user, _eventBus.Object);
     }
 
     private CreateAppointmentCommand CreateCommand(Guid patientIdFromBody) => new(
