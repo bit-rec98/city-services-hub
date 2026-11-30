@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { User } from '../types';
 import { authService } from '../services/authService';
+import { getErrorMessage } from '../lib/errors';
 
 interface AuthState {
   user: User | null;
@@ -34,9 +35,7 @@ export const useAuthStore = create<AuthState>()(
             isLoading: false 
           });
         } catch (error: unknown) {
-          const message = error instanceof Error 
-            ? error.message 
-            : 'Error al iniciar sesión';
+          const message = getErrorMessage(error, 'Error al iniciar sesión');
           set({ 
             error: message, 
             isLoading: false 
