@@ -23,36 +23,21 @@ services:
     networks:
       - cityservices-network
 
-  # Redis para caché distribuido
+  # Redis: caché distribuida y bus de eventos (Redis Streams, ver docs/EVENTS.md).
+  # Requiere contraseña; appendonly mantiene los eventos pendientes ante un reinicio.
   redis:
     image: redis:7-alpine
     container_name: cityservices-redis
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}", "--appendonly", "yes"]
+    environment:
+      # redis-cli lee la contraseña de esta variable (healthcheck sin exponerla en la línea de comandos)
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     ports:
       - "6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - cityservices-network
-
-  # RabbitMQ para mensajería
-  rabbitmq:
-    image: rabbitmq:3-management-alpine
-    container_name: cityservices-rabbitmq
-    environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER in .env}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
-    ports:
-      - "5672:5672"
-      - "15672:15672"
-    volumes:
-      - rabbitmq_data:/var/lib/rabbitmq
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -73,6 +58,7 @@ services:
       # los servicios se alcanzan por su nombre.
       - ReverseProxy__Clusters__identity-cluster__Destinations__identity__Address=http://identity-api:80
       - ReverseProxy__Clusters__appointments-cluster__Destinations__appointments__Address=http://appointments-api:80
+      - ReverseProxy__Clusters__notifications-cluster__Destinations__notifications__Address=http://notifications-api:80
     ports:
       - "5000:80"
     depends_on:
@@ -93,7 +79,7 @@ services:
       - ConnectionStrings__IdentityDb=Host=postgres;Port=5432;Database=identity_db;Username=identity_user;Password=${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in .env}
       - Database__MigrateOnStartup=true
       - JwtSettings__SecretKey=${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
-      - ConnectionStrings__Redis=redis:6379
+      - ConnectionStrings__Redis=redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     ports:
       - "5001:80"
     depends_on:
@@ -116,9 +102,32 @@ services:
       - ConnectionStrings__MedicalAppointmentsDb=Host=postgres;Port=5432;Database=medical_appointments_db;Username=appointments_user;Password=${APPOINTMENTS_DB_PASSWORD:?Set APPOINTMENTS_DB_PASSWORD in .env}
       - Database__MigrateOnStartup=true
       - JwtSettings__SecretKey=${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
-      - ConnectionStrings__Redis=redis:6379
+      - ConnectionStrings__Redis=redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     ports:
       - "5002:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - cityservices-network
+
+  # Notifications API (consume los eventos de turnos desde Redis Streams)
+  notifications-api:
+    build:
+      context: .
+      dockerfile: src/Services/Notifications/Notifications.API/Dockerfile
+    container_name: cityservices-notifications
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:80
+      - ConnectionStrings__NotificationsDb=Host=postgres;Port=5432;Database=notifications_db;Username=notifications_user;Password=${NOTIFICATIONS_DB_PASSWORD:?Set NOTIFICATIONS_DB_PASSWORD in .env}
+      - Database__MigrateOnStartup=true
+      - JwtSettings__SecretKey=${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
+      - ConnectionStrings__Redis=redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    ports:
+      - "5003:80"
     depends_on:
       postgres:
         condition: service_healthy
@@ -143,7 +152,6 @@ services:
 volumes:
   postgres_data:
   redis_data:
-  rabbitmq_data:
 
 networks:
   cityservices-network:
