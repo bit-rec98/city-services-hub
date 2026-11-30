@@ -2,33 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { appointmentsService } from '../services/appointmentsService';
-import { AppointmentStatus } from '../types';
-
-const getStatusColor = (status: string) => {
-  const colors: Record<string, string> = {
-    [AppointmentStatus.Scheduled]: 'bg-blue-100 text-blue-800',
-    [AppointmentStatus.Confirmed]: 'bg-green-100 text-green-800',
-    [AppointmentStatus.Completed]: 'bg-gray-100 text-gray-800',
-    [AppointmentStatus.Cancelled]: 'bg-red-100 text-red-800',
-    [AppointmentStatus.NoShow]: 'bg-yellow-100 text-yellow-800',
-    [AppointmentStatus.InProgress]: 'bg-purple-100 text-purple-800',
-    [AppointmentStatus.Rescheduled]: 'bg-orange-100 text-orange-800',
-  };
-  return colors[status] || 'bg-gray-100 text-gray-800';
-};
-
-const getStatusLabel = (status: string) => {
-  const labels: Record<string, string> = {
-    [AppointmentStatus.Scheduled]: 'Agendado',
-    [AppointmentStatus.Confirmed]: 'Confirmado',
-    [AppointmentStatus.Completed]: 'Completado',
-    [AppointmentStatus.Cancelled]: 'Cancelado',
-    [AppointmentStatus.NoShow]: 'No se presentó',
-    [AppointmentStatus.InProgress]: 'En atención',
-    [AppointmentStatus.Rescheduled]: 'Reprogramado',
-  };
-  return labels[status] || status;
-};
+import { canCancel, canConfirm, parseCalendarDate, shortTime, specialtyLabel, statusColor, statusLabel } from '../lib/appointments';
 
 export const AppointmentsPage: React.FC = () => {
   const [showUpcomingOnly, setShowUpcomingOnly] = React.useState(true);
@@ -96,28 +70,28 @@ export const AppointmentsPage: React.FC = () => {
                 <div className="flex items-start space-x-4">
                   <div className="w-16 h-16 bg-primary-100 rounded-lg flex flex-col items-center justify-center text-primary-700">
                     <span className="text-lg font-bold">
-                      {new Date(appointment.scheduledDate).getDate()}
+                      {parseCalendarDate(appointment.scheduledDate).getDate()}
                     </span>
                     <span className="text-xs">
-                      {new Date(appointment.scheduledDate).toLocaleDateString('es-AR', { month: 'short' })}
+                      {parseCalendarDate(appointment.scheduledDate).toLocaleDateString('es-AR', { month: 'short' })}
                     </span>
                   </div>
                   <div>
                     <h3 className="font-semibold text-gray-900 text-lg">
-                      {appointment.specialty}
+                      {specialtyLabel(appointment.specialty)}
                     </h3>
                     <p className="text-gray-600">{appointment.doctorName}</p>
                     <p className="text-sm text-gray-500 mt-1">
                       🏥 {appointment.healthCenterName}
                     </p>
                     <p className="text-sm text-gray-500">
-                      🕒 {appointment.startTime} - {appointment.endTime}
+                      🕒 {shortTime(appointment.startTime)} - {shortTime(appointment.endTime)}
                     </p>
                   </div>
                 </div>
                 <div className="text-right">
-                  <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(appointment.status)}`}>
-                    {getStatusLabel(appointment.status)}
+                  <span className={`px-3 py-1 rounded-full text-xs font-medium ${statusColor(appointment.status)}`}>
+                    {statusLabel(appointment.status)}
                   </span>
                   <div className="mt-4 space-x-2">
                     <Link 
@@ -126,11 +100,15 @@ export const AppointmentsPage: React.FC = () => {
                     >
                       Ver detalle
                     </Link>
-                    {(appointment.status === AppointmentStatus.Scheduled || 
-                      appointment.status === AppointmentStatus.Confirmed) && (
-                      <button className="text-red-600 text-sm hover:underline">
-                        Cancelar
-                      </button>
+                    {canConfirm(appointment.status) && (
+                      <Link to={`/appointments/${appointment.id}`} className="text-green-700 text-sm hover:underline">
+                        Confirmar
+                      </Link>
+                    )}
+                    {canCancel(appointment.status) && (
+                      <Link to={`/appointments/${appointment.id}`} className="text-red-600 text-sm hover:underline">
+                        Reprogramar o cancelar
+                      </Link>
                     )}
                   </div>
                 </div>

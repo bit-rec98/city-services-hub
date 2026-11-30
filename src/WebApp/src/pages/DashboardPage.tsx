@@ -1,6 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '../store/authStore';
+import { appointmentsService } from '../services/appointmentsService';
+import { notificationsService } from '../services/notificationsService';
+import { formatDate, shortTime, specialtyLabel } from '../lib/appointments';
 
 export const DashboardPage: React.FC = () => {
   const { user } = useAuthStore();
@@ -36,24 +40,16 @@ export const DashboardPage: React.FC = () => {
     }
   ];
 
-  const upcomingAppointments = [
-    {
-      id: 1,
-      specialty: 'Medicina General',
-      doctor: 'Dr. Juan García',
-      date: '15/02/2024',
-      time: '10:30',
-      location: 'Centro de Salud Nº 12'
-    },
-    {
-      id: 2,
-      specialty: 'Odontología',
-      doctor: 'Dra. María López',
-      date: '22/02/2024',
-      time: '14:00',
-      location: 'Centro de Salud Nº 5'
-    }
-  ];
+  const { data: upcoming, isLoading: loadingUpcoming } = useQuery({
+    queryKey: ['appointments', true],
+    queryFn: () => appointmentsService.getMyAppointments(true),
+  });
+  const upcomingAppointments = (upcoming ?? []).slice(0, 3);
+
+  const { data: recent } = useQuery({
+    queryKey: ['notifications', 'recent'],
+    queryFn: () => notificationsService.getNotifications(false, 1, 4),
+  });
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -94,27 +90,25 @@ export const DashboardPage: React.FC = () => {
             </Link>
           </div>
 
-          {upcomingAppointments.length > 0 ? (
+          {loadingUpcoming ? (
+            <p className="text-center py-8 text-gray-500">Cargando…</p>
+          ) : upcomingAppointments.length > 0 ? (
             <div className="space-y-4">
               {upcomingAppointments.map((appointment) => (
-                <div 
+                <Link
                   key={appointment.id}
-                  className="flex items-start space-x-4 p-4 bg-gray-50 rounded-lg"
+                  to={`/appointments/${appointment.id}`}
+                  className="flex items-start space-x-4 p-4 bg-gray-50 rounded-lg hover:bg-gray-100"
                 >
-                  <div className="w-12 h-12 bg-primary-100 rounded-lg flex items-center justify-center text-primary-600 font-semibold text-sm">
-                    {appointment.date.split('/')[0]}
-                  </div>
                   <div className="flex-1">
-                    <h4 className="font-medium text-gray-900">{appointment.specialty}</h4>
-                    <p className="text-sm text-gray-600">{appointment.doctor}</p>
-                    <p className="text-sm text-gray-500">
-                      {appointment.date} - {appointment.time} | {appointment.location}
+                    <h4 className="font-medium text-gray-900">{specialtyLabel(appointment.specialty)}</h4>
+                    <p className="text-sm text-gray-600">{appointment.doctorName}</p>
+                    <p className="text-sm text-gray-500 capitalize">
+                      {formatDate(appointment.scheduledDate)} · {shortTime(appointment.startTime)} | {appointment.healthCenterName}
                     </p>
                   </div>
-                  <button className="text-primary-600 text-sm hover:underline">
-                    Ver detalle
-                  </button>
-                </div>
+                  <span className="text-primary-600 text-sm">Ver detalle</span>
+                </Link>
               ))}
             </div>
           ) : (
@@ -133,29 +127,22 @@ export const DashboardPage: React.FC = () => {
             <h2 className="text-lg font-semibold text-gray-900">Actividad Reciente</h2>
           </div>
 
-          <div className="space-y-4">
-            <div className="flex items-start space-x-3 text-sm">
-              <div className="w-2 h-2 bg-green-500 rounded-full mt-2"></div>
-              <div>
-                <p className="text-gray-900">Turno confirmado con Dr. García</p>
-                <p className="text-gray-500">Hace 2 horas</p>
-              </div>
+          {recent && recent.items.length > 0 ? (
+            <div className="space-y-4">
+              {recent.items.map((n) => (
+                <div key={n.id} className="flex items-start space-x-3 text-sm">
+                  <div className={`w-2 h-2 rounded-full mt-2 ${n.isRead ? 'bg-gray-300' : 'bg-blue-500'}`}></div>
+                  <div>
+                    <p className="text-gray-900">{n.title}</p>
+                    <p className="text-gray-500">{new Date(n.createdAt).toLocaleString('es-AR')}</p>
+                  </div>
+                </div>
+              ))}
+              <Link to="/notifications" className="text-primary-600 text-sm hover:underline">Ver todas</Link>
             </div>
-            <div className="flex items-start space-x-3 text-sm">
-              <div className="w-2 h-2 bg-blue-500 rounded-full mt-2"></div>
-              <div>
-                <p className="text-gray-900">Documento subido exitosamente</p>
-                <p className="text-gray-500">Hace 1 día</p>
-              </div>
-            </div>
-            <div className="flex items-start space-x-3 text-sm">
-              <div className="w-2 h-2 bg-yellow-500 rounded-full mt-2"></div>
-              <div>
-                <p className="text-gray-900">Vencimiento próximo: Impuesto inmobiliario</p>
-                <p className="text-gray-500">Hace 3 días</p>
-              </div>
-            </div>
-          </div>
+          ) : (
+            <p className="text-center py-8 text-gray-500">Sin actividad reciente</p>
+          )}
         </div>
       </div>
 

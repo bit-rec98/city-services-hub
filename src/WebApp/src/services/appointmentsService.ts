@@ -1,5 +1,7 @@
 import api from './api';
-import type { Appointment, CreateAppointmentRequest, HealthCenter, Doctor } from '../types';
+import type {
+  Appointment, AvailableSlot, CreateAppointmentRequest, Doctor, HealthCenter, RescheduleAppointmentRequest,
+} from '../types';
 
 export const appointmentsService = {
   // Obtener turnos del paciente
@@ -48,10 +50,18 @@ export const appointmentsService = {
     return response.data;
   },
 
-  // Obtener slots disponibles
-  getAvailableSlots: async (doctorId: string, healthCenterId: string, date: string) => {
-    const response = await api.get('/appointments/available-slots', {
-      params: { doctorId, healthCenterId, date }
+  // Reprogramar turno (el servidor aplica las mismas reglas que al reservar)
+  rescheduleAppointment: async (id: string, data: RescheduleAppointmentRequest): Promise<Appointment> => {
+    const response = await api.post<Appointment>(`/appointments/${id}/reschedule`, data);
+    return response.data;
+  },
+
+  // Franjas libres de un médico en un centro un día (YYYY-MM-DD)
+  getAvailableSlots: async (
+    doctorId: string, healthCenterId: string, date: string, specialty?: number
+  ): Promise<AvailableSlot[]> => {
+    const response = await api.get<AvailableSlot[]>('/appointments/available-slots', {
+      params: { doctorId, healthCenterId, date, specialty }
     });
     return response.data;
   }

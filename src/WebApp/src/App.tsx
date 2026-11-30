@@ -7,6 +7,9 @@ import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { AppointmentsPage } from './pages/AppointmentsPage';
+import { NewAppointmentPage } from './pages/NewAppointmentPage';
+import { AppointmentDetailPage } from './pages/AppointmentDetailPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 import { useAuthStore } from './store/authStore';
 import './index.css';
 
@@ -56,6 +59,31 @@ function App() {
               element={
                 <ProtectedRoute>
                   <AppointmentsPage />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="appointments/new"
+              element={
+                <ProtectedRoute>
+                  <NewAppointmentPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="appointments/:id"
+              element={
+                <ProtectedRoute>
+                  <AppointmentDetailPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="notifications"
+              element={
+                <ProtectedRoute>
+                  <NotificationsPage />
                 </ProtectedRoute>
               }
             />

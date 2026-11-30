@@ -1,10 +1,21 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '../../store/authStore';
+import { notificationsService } from '../../services/notificationsService';
 
 export const Navbar: React.FC = () => {
   const { isAuthenticated, user, logout } = useAuthStore();
   const navigate = useNavigate();
+
+  // Contador de no leídas; se refresca cada minuto mientras haya sesión
+  const { data: unread = 0 } = useQuery({
+    queryKey: ['notifications-unread'],
+    queryFn: notificationsService.getUnreadCount,
+    enabled: isAuthenticated,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
 
   const handleLogout = () => {
     logout();
@@ -50,6 +61,11 @@ export const Navbar: React.FC = () => {
                   className="text-gray-600 hover:text-primary-600 px-3 py-2 text-sm font-medium"
                 >
                   Notificaciones
+                  {unread > 0 && (
+                    <span aria-label={`${unread} sin leer`} className="ml-2 bg-red-600 text-white text-xs rounded-full px-2 py-0.5">
+                      {unread > 99 ? '99+' : unread}
+                    </span>
+                  )}
                 </Link>
               </div>
             )}
