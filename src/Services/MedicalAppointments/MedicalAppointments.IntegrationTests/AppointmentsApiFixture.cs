@@ -37,6 +37,7 @@ public sealed class AppointmentsApiFixture : IAsyncLifetime
             builder.UseSetting("ConnectionStrings:MedicalAppointmentsDb", connectionString);
             builder.UseSetting("Database:MigrateOnStartup", "true");
             builder.UseSetting("ConnectionStrings:Redis", _redis.ConnectionString);
+            builder.UseSetting("Seed:DemoData", "true");
         });
 
         Client = _factory.CreateClient();
@@ -55,6 +56,13 @@ public sealed class AppointmentsApiFixture : IAsyncLifetime
         await db.SaveChangesAsync();
 
         return (doctor.Id, center.Id);
+    }
+
+    /// <summary>Vuelve a ejecutar la carga de datos de demostración y dice si cargó algo.</summary>
+    public async Task<bool> RunDemoSeedAgainAsync()
+    {
+        using var scope = _factory!.Services.CreateScope();
+        return await DemoDataSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<MedicalAppointmentsDbContext>());
     }
 
     /// <summary>Longitud actual del stream de eventos de turnos.</summary>

@@ -50,9 +50,10 @@ public class Doctor : AggregateRoot
         string firstName,
         string lastName,
         string licenseNumber,
-        MedicalSpecialty primarySpecialty)
+        MedicalSpecialty primarySpecialty,
+        Guid? id = null)
     {
-        return new Doctor(Guid.NewGuid(), firstName, lastName, licenseNumber, primarySpecialty);
+        return new Doctor(id ?? Guid.NewGuid(), firstName, lastName, licenseNumber, primarySpecialty);
     }
 
     public string FullName => $"Dr./Dra. {FirstName} {LastName}";

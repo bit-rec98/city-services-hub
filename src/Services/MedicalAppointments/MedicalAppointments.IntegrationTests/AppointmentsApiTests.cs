@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using CityServicesHub.IntegrationTests;
+using MedicalAppointments.Infrastructure.Data;
 
 namespace MedicalAppointments.IntegrationTests;
 
@@ -374,6 +375,45 @@ public class AppointmentsApiTests : IClassFixture<AppointmentsApiFixture>
         await SendAsync(HttpMethod.Post, $"/appointments/{id}/cancel", ownerToken, new { reason = "" }); // 400
 
         (await _api.EventStreamLengthAsync()).Should().Be(before);
+    }
+
+    // ---- datos de demostración ----
+
+    [Fact]
+    public async Task DemoData_IsLoadedAtStartupWithKnownIds()
+    {
+        var response = await SendAsync(HttpMethod.Get, "/healthcenters");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var centers = (await ReadJsonAsync(response)).EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToList();
+        centers.Should().Contain(new[] { DemoData.HealthCenterNorteId, DemoData.HealthCenterSurId });
+    }
+
+    [Fact]
+    public async Task DemoData_CanBeBookedWithTheDocumentedIds()
+    {
+        var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+
+        var response = await SendAsync(HttpMethod.Post, "/appointments", token, new
+        {
+            patientName = "Demo",
+            patientDocumentNumber = "12345678",
+            doctorId = DemoData.DoctorCardiologyId,
+            healthCenterId = DemoData.HealthCenterNorteId,
+            specialty = 2,
+            scheduledDate = DateTime.Today.AddDays(30).ToString("yyyy-MM-ddTHH:mm:ss"),
+            startTime = "16:00:00",
+            attentionType = 0
+        });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        (await ReadJsonAsync(response)).GetProperty("doctorName").GetString().Should().Contain("Ruiz");
+    }
+
+    [Fact]
+    public async Task DemoDataSeeder_IsIdempotent()
+    {
+        (await _api.RunDemoSeedAgainAsync()).Should().BeFalse("ya había centros de salud");
     }
 
     [Fact]

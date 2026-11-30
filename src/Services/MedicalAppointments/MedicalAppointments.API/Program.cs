@@ -48,6 +48,14 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     migrationScope.ServiceProvider.GetRequiredService<MedicalAppointmentsDbContext>().Database.Migrate();
 }
 
+// Datos de demostración (centros de salud y médicos). Solo para demo/desarrollo: Seed:DemoData=true.
+if (app.Configuration.GetValue<bool>("Seed:DemoData"))
+{
+    using var seedScope = app.Services.CreateScope();
+    var seeded = await DemoDataSeeder.SeedAsync(seedScope.ServiceProvider.GetRequiredService<MedicalAppointmentsDbContext>());
+    Log.Information(seeded ? "Datos de demostración cargados" : "Datos de demostración: ya existían centros de salud");
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();

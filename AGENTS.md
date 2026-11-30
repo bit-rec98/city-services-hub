@@ -31,6 +31,8 @@ dotnet test CityServicesHub.sln --filter "Category=Integration"    # integration
 dotnet tool restore                              # installs the pinned dotnet-ef (.config/dotnet-tools.json)
 
 cd src/WebApp && npm ci && npm run lint && npm run build   # the frontend has no test suite
+
+docker compose up -d --build && ./scripts/smoke-test.sh      # whole stack (needs a .env, see .env.example) + end-to-end smoke test; docker compose down -v when done
 ```
 
 Services need configuration to run; see "Configuración" in `README.md`. At minimum `JwtSettings__SecretKey` (32+ bytes; a service refuses to start without it) and the service's `ConnectionStrings__...Db`.
@@ -58,9 +60,11 @@ dotnet tool run dotnet-ef migrations add <Name> \
 - **Calendar dates:** `Appointment.ScheduledDate` is a PostgreSQL `date`; do not store it as `timestamptz`.
 - **Validation in Medical Appointments** runs through a MediatR behavior that returns a failed `Result` (`Validation.Failed`), not an exception.
 - Environment variable names containing `-` (YARP cluster overrides) cannot be `export`ed in bash; use `env "NAME=value" command`. Do not use `pkill -f` with a service name: it can match your own shell command.
+- **Docker build context:** the .NET images use the repository root as context, so `.dockerignore` must keep `.env`, `.git` and `bin/obj` out; do not remove those entries. The frontend image is built with `VITE_API_URL=/api/v1` (Nginx proxies `/api` to the gateway).
+- **Demo data:** `Seed__DemoData=true` (set in the compose file) loads fixed-ID health centers and doctors; the smoke test and the docs rely on those ids (`DemoDataSeeder.cs`). There is no admin API for them yet.
 - Docker Compose interpolation fails closed on missing `.env` values; that is intended. Redis has a password (`REDIS_PASSWORD`), so connection strings need `,password=...`.
 - **Event handlers:** the consumer invokes them in a new DI scope per message and retries on any exception; an exception that never succeeds ends in `events:<topic>:dead`. Do not swallow errors in a handler if you want the retry.
 
 ## Known gaps to keep in mind
 
-Redis is required for Identity registration. Events have no outbox (an event can be lost if Redis fails exactly when publishing), dead-lettered events are not reprocessed, and only the appointment events exist. 2FA is not implemented (login for users with 2FA enabled is always rejected). The frontend still calls `/auth/refresh`, `/doctors` and `/appointments/available-slots`, which do not exist. The full list is in `SUMMARY.md`.
+Events have no outbox (an event can be lost if Redis fails exactly when publishing), dead-lettered events are not reprocessed, and only the appointment events exist. 2FA is not implemented (login for users with 2FA enabled is always rejected). The frontend still calls `/auth/refresh`, `/doctors` and `/appointments/available-slots`, which do not exist. The full list is in `SUMMARY.md`.

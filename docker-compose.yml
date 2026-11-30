@@ -101,6 +101,8 @@ services:
       - ASPNETCORE_URLS=http://+:80
       - ConnectionStrings__MedicalAppointmentsDb=Host=postgres;Port=5432;Database=medical_appointments_db;Username=appointments_user;Password=${APPOINTMENTS_DB_PASSWORD:?Set APPOINTMENTS_DB_PASSWORD in .env}
       - Database__MigrateOnStartup=true
+      # Datos de demostración (centros de salud y médicos). Solo para demo/desarrollo.
+      - Seed__DemoData=true
       - JwtSettings__SecretKey=${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
       - ConnectionStrings__Redis=redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     ports:
