@@ -27,6 +27,7 @@ No se registran los `401` (no hay usuario a quien atribuirlos y serían ruido) n
 - **Solo agregar:** un disparador de PostgreSQL rechaza `UPDATE` y `DELETE` sobre la tabla `AuditEntries`, y el código no tiene operaciones de modificación. Protege contra errores y abusos desde la aplicación. **No protege** contra quien sea dueño de la base (puede quitar el disparador): para eso hay que enviar el registro a un sistema externo de solo escritura (no implementado).
 - **Misma transacción no:** el registro se guarda aparte de la operación. Si la operación se confirma y el registro falla, la operación ya está hecha y la API responde con error. Es el compromiso aceptado hasta tener un *outbox*.
 - **Sin retención ni borrado definidos.** La tabla crece sin límite; definir un plazo de conservación (y cómo archivarlo sin romper el «solo agregar») es una decisión pendiente.
+- **La IP registrada es la del proxy** (hoy, la del contenedor de Nginx o del gateway): los servicios no leen `X-Forwarded-For`, así que `remoteIp` no identifica al cliente real detrás de ellos. Se corrige junto con el límite de intentos del gateway, que también necesita la IP real.
 - Lo que se registra de una persona es información personal: acceso restringido a `Administrator` y `SuperAdmin`.
 
 ## 3. Consultar el registro

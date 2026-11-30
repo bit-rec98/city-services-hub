@@ -82,7 +82,7 @@ npm ci
 npm run dev        # http://localhost:5173
 ```
 
-La URL del backend se define con `VITE_API_URL` (por defecto `http://localhost:5000/api/v1`, el gateway). Con `npm run build` se compila y se comprueban los tipos. No hay pruebas automatizadas del frontend.
+La URL del backend se define con `VITE_API_URL` (por defecto `http://localhost:5000/api/v1`, el gateway). Con `npm run build` se compila y se comprueban los tipos, y `npm test` ejecuta las pruebas de componentes (Vitest y Testing Library, con los servicios HTTP simulados: comprueban los flujos de las pantallas, no el contrato con el servidor, que cubren las pruebas de integración y la prueba de humo).
 
 ## 5. Docker Compose completo
 
@@ -168,17 +168,17 @@ Las pruebas de integración levantan la API con `WebApplicationFactory` y un Pos
 - **Requisitos:** Docker en ejecución y acceso a la imagen. Por defecto usan `postgres:15-alpine` y `redis:7-alpine` (las del compose); se pueden cambiar con `TEST_POSTGRES_IMAGE` y `TEST_REDIS_IMAGE`, por ejemplo `TEST_POSTGRES_IMAGE=postgres:17-alpine`. Sin Docker, estas pruebas fallan con un mensaje que lo indica.
 - **Cada prueba usa datos propios** (usuarios, médicos y centros nuevos), por lo que no dependen del orden de ejecución.
 - Las clases de apoyo compartidas están en `src/IntegrationTests.Shared` (se incluyen como archivos vinculados, no es un proyecto).
-- No hay pruebas automatizadas del frontend (su interfaz) ni pruebas de integración del gateway por separado. La integración de todos los servicios a la vez la cubre la prueba de humo del compose.
+- Las pruebas del frontend simulan la API; **no hay pruebas en un navegador real** (de extremo a extremo) ni pruebas de integración del gateway por separado. La integración de todos los servicios a la vez la cubre la prueba de humo del compose.
 
 ## Calidad y CI
 
-`.github/workflows/ci.yml` se ejecuta en push y pull request a `main` y `development`. Compila con `dotnet build`, ejecuta las pruebas unitarias y luego las de integración (el runner incluye Docker), y hace lint y build del frontend. El lint del frontend y `dotnet format` están configurados como no bloqueantes. Para reproducir localmente (`dotnet format` no se ejecutó al escribir esta guía y puede reportar cambios pendientes):
+`.github/workflows/ci.yml` se ejecuta en push y pull request a `main` y `development`. Compila con `dotnet build`, ejecuta las pruebas unitarias y luego las de integración (el runner incluye Docker), y hace lint, pruebas y build del frontend. El lint del frontend y `dotnet format` están configurados como no bloqueantes. Para reproducir localmente (`dotnet format` no se ejecutó al escribir esta guía y puede reportar cambios pendientes):
 
 ```bash
 dotnet build CityServicesHub.sln --configuration Release
 dotnet test CityServicesHub.sln --configuration Release   # añadir --filter para separar unitarias e integración
 dotnet format CityServicesHub.sln --verify-no-changes
-(cd src/WebApp && npm run lint && npm run build)
+(cd src/WebApp && npm run lint && npm test && npm run build)
 ```
 
 ## Convenciones del backend

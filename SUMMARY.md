@@ -8,7 +8,8 @@ Resumen verificable del estado del proyecto. Cada afirmación se contrastó con 
 |---|---|
 | `dotnet build CityServicesHub.sln` (Release, reconstrucción completa) | Correcto, **0 advertencias** |
 | `dotnet test CityServicesHub.sln` | Correcto: 221 pruebas unitarias (Identity 63, Medical Appointments 102, Notifications 15, Security 20, EventBus 10, Auditing 11) y 136 de integración con PostgreSQL y Redis en Docker (Appointments 98, Identity 23, Notifications 8, EventBus 7) |
-| `npm run lint` y `npm run build` en `src/WebApp` | Correcto |
+| `npm run lint`, `npm test` y `npm run build` en `src/WebApp` | Correcto; 35 pruebas de componentes (reserva, detalle del turno, notificaciones, utilidades) con la API simulada, `npm audit` en 0 |
+| Formas de respuesta que usa el frontend contra el stack real (centros, médicos, franjas, notificaciones, auditoría) | Coinciden con los tipos del frontend (comprobado con `curl` sobre el compose) |
 | `docker compose config` con un `.env` completo / sin `.env` | Valida / falla indicando la variable faltante |
 | `docker compose up -d --build` (7 imágenes) y `scripts/smoke-test.sh` | Las imágenes se construyen y el stack arranca sin errores en los registros. La prueba de humo pasa **45 comprobaciones** también al repetirla sobre el mismo stack: servicios sanos, registro y login con Redis, médicos y franjas, reglas de reserva (franja ocupada `409`, fuera de horario `400`), reprogramación, aislamiento entre usuarios y roles (`403`), cuentas de personal de demostración, búsqueda de turnos, completar/ausencia antes de tiempo (`400`), el administrador crea centro, médico y horario y el paciente reserva con ellos, 5 notificaciones por eventos, SPA y proxy de Nginx. Con un servicio caído la prueba falla |
 | Notifications reiniciado con eventos pendientes | Al volver, procesó los 3 eventos publicados mientras estaba caído (sin pendientes): la ventaja de Streams sobre Pub/Sub, comprobada en el compose |
@@ -33,7 +34,7 @@ Resumen verificable del estado del proyecto. Cada afirmación se contrastó con 
 | Notifications API | Parcial | Listar, contar no leídas y marcar como leídas; crea notificaciones in-app al consumir los eventos de turnos. Los senders de email, SMS y push son stubs. Está en `docker-compose.yml`. Notifica agendado, reprogramado, confirmado, cancelado, completado y ausencia. |
 | API Gateway (YARP) | Parcial | Rutas y rate limiting configurados; destinos en `localhost` (el compose los sobrescribe con los nombres de servicio). |
 | Bus de eventos | Implementado | Redis Streams: Appointments publica, Notifications consume ([docs/EVENTS.md](docs/EVENTS.md)). Un productor y un consumidor. |
-| Frontend | Parcial | Login, registro, panel y turnos; **sin pantallas de médicos/franjas, notificaciones ni administración**; ver incompatibilidades abajo. |
+| Frontend | Parcial | Login, registro, panel con datos reales, reserva (especialidad → centro → médico → franja), detalle con confirmar, reprogramar y cancelar, y notificaciones con contador. **Sin pantallas de administración ni de auditoría** y sin refresco de sesión. |
 | Legislative, HR, Tax, Document Management, Citizen Portal | Planificado | No existe código. |
 
 ## Limitaciones conocidas
@@ -41,7 +42,7 @@ Resumen verificable del estado del proyecto. Cada afirmación se contrastó con 
 **Para ejecutar el sistema completo**
 
 - El primer arranque descarga más de 1 GB de imágenes base y compila todo. El compose es de demostración/desarrollo: `ASPNETCORE_ENVIRONMENT=Development`, datos de demostración activados y puertos de los servicios expuestos.
-- Hay una API para administrar el catálogo de turnos ([docs/ADMIN.md](docs/ADMIN.md)), pero **ninguna pantalla** (el frontend no la usa) y **no hay API para asignar roles**: las cuentas de personal salen de los datos de demostración o de la base.
+- Hay una API para administrar el catálogo de turnos y consultar la auditoría ([docs/ADMIN.md](docs/ADMIN.md)), pero **ninguna pantalla** (el frontend no la usa) y **no hay API para asignar roles**: las cuentas de personal salen de los datos de demostración o de la base.
 
 **Seguridad**
 
@@ -58,7 +59,7 @@ Resumen verificable del estado del proyecto. Cada afirmación se contrastó con 
 **Frontend y API desalineados**
 
 - `/auth/refresh`, `/auth/forgot-password` y `/auth/reset-password` no existen en la API.
-- El backend ya ofrece `/doctors`, `/appointments/available-slots`, `reschedule` y la administración, pero el frontend todavía no los usa: sus pantallas no eligen médico ni franja, no reprograman, no muestran notificaciones y no administran nada (paso siguiente del MVP).
+- Las pantallas de turnos y notificaciones ya usan la API real. Al vencer o ser inválido el token, el frontend cierra la sesión y vuelve al login (no hay refresco). La interfaz **no se ha probado en un navegador real**: solo con pruebas de componentes que simulan la API.
 
 **Eventos**
 
@@ -77,7 +78,7 @@ Resumen verificable del estado del proyecto. Cada afirmación se contrastó con 
 **Otras**
 
 - `TreatWarningsAsErrors` sigue desactivado aunque la compilación ya no tiene advertencias (se puede activar sin romper nada); el lint y la comprobación de formato en CI no bloquean el pipeline (`continue-on-error`).
-- No hay pruebas automatizadas del frontend ni del gateway.
+- No hay pruebas de navegador (extremo a extremo) del frontend ni pruebas propias del gateway.
 - `AuthResponseDto.ExpiresAt` está fijado a una hora, aunque la expiración del token se configura con `JwtSettings:ExpirationMinutes`.
 
 ## Documentación relacionada

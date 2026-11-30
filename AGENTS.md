@@ -30,7 +30,7 @@ dotnet test CityServicesHub.sln --filter "Category=Integration"    # integration
                                                                    # TEST_POSTGRES_IMAGE / TEST_REDIS_IMAGE override postgres:15-alpine / redis:7-alpine)
 dotnet tool restore                              # installs the pinned dotnet-ef (.config/dotnet-tools.json)
 
-cd src/WebApp && npm ci && npm run lint && npm run build   # the frontend has no test suite
+cd src/WebApp && npm ci && npm run lint && npm test && npm run build   # component tests (Vitest) mock the HTTP services; there are no browser tests
 
 docker compose up -d --build && ./scripts/smoke-test.sh      # whole stack (needs a .env, see .env.example) + end-to-end smoke test; docker compose down -v when done
 ```
