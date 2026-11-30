@@ -22,7 +22,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\..\IntegrationTests.Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
+    <!-- Solo lo que Identity necesita: RedisFixture requiere Testcontainers.Redis, que aquí no se usa -->
+    <Compile Include="..\..\..\IntegrationTests.Shared\PostgresFixture.cs" Link="Shared\PostgresFixture.cs" />
+    <Compile Include="..\..\..\IntegrationTests.Shared\TestJwt.cs" Link="Shared\TestJwt.cs" />
   </ItemGroup>
 
   <ItemGroup>
