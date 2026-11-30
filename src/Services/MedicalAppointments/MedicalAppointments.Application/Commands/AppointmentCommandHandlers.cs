@@ -1,8 +1,10 @@
 using CityServicesHub.BuildingBlocks.Common.Application;
 using CityServicesHub.BuildingBlocks.Common.Interfaces;
 using CityServicesHub.BuildingBlocks.EventBus.Abstractions;
+using MedicalAppointments.Application.Booking;
 using MedicalAppointments.Application.DTOs;
 using MedicalAppointments.Application.Events;
+using MedicalAppointments.Application.Mappers;
 using MedicalAppointments.Application.Security;
 using MedicalAppointments.Domain.Entities;
 using MedicalAppointments.Domain.Interfaces;
@@ -19,19 +21,22 @@ public class CreateAppointmentCommandHandler : ICommandHandler<CreateAppointment
     private readonly IHealthCenterRepository _healthCenterRepository;
     private readonly ICurrentUserService _currentUser;
     private readonly IEventBus _eventBus;
+    private readonly BookingClock _clock;
 
     public CreateAppointmentCommandHandler(
         IAppointmentRepository appointmentRepository,
         IDoctorRepository doctorRepository,
         IHealthCenterRepository healthCenterRepository,
         ICurrentUserService currentUser,
-        IEventBus eventBus)
+        IEventBus eventBus,
+        BookingClock clock)
     {
         _appointmentRepository = appointmentRepository;
         _doctorRepository = doctorRepository;
         _healthCenterRepository = healthCenterRepository;
         _currentUser = currentUser;
         _eventBus = eventBus;
+        _clock = clock;
     }
 
     public async Task<Result<AppointmentDto>> Handle(
@@ -61,6 +66,13 @@ public class CreateAppointmentCommandHandler : ICommandHandler<CreateAppointment
         var duration = request.DurationMinutes ?? doctor.DefaultAppointmentDuration;
         var endTime = request.StartTime.AddMinutes(duration);
 
+        // Reglas de reserva: médico y centro activos, el médico atiende ahí y esa especialidad,
+        // horario de atención, franja válida, ni en el pasado ni demasiado lejos.
+        var violation = BookingRules.Validate(
+            doctor, healthCenter, request.Specialty, request.ScheduledDate, request.StartTime, duration, _clock.LocalNow);
+        if (violation is not null)
+            return Result.Failure<AppointmentDto>(violation);
+
         // Verificar conflictos
         var hasConflict = await _appointmentRepository.HasConflictAsync(
             request.DoctorId,
@@ -70,9 +82,14 @@ public class CreateAppointmentCommandHandler : ICommandHandler<CreateAppointment
             cancellationToken: cancellationToken);
 
         if (hasConflict)
-            return Result.Failure<AppointmentDto>(new Error(
-                "Appointment.Conflict", 
-                "Ya existe un turno agendado en ese horario para el médico seleccionado."));
+            return Result.Failure<AppointmentDto>(BookingConflicts.DoctorBusy);
+
+        // Un paciente no puede tener dos turnos superpuestos, aunque sean con médicos distintos.
+        var patientBusy = await _appointmentRepository.HasPatientConflictAsync(
+            patientId, request.ScheduledDate, request.StartTime, endTime, cancellationToken: cancellationToken);
+
+        if (patientBusy)
+            return Result.Failure<AppointmentDto>(BookingConflicts.PatientBusy);
 
         // Crear turno
         var appointment = Appointment.Create(
@@ -98,38 +115,7 @@ public class CreateAppointmentCommandHandler : ICommandHandler<CreateAppointment
         await _eventBus.PublishAsync(AppointmentEventFactory.Created(appointment), cancellationToken);
 
         // Mapear a DTO
-        var dto = MapToDto(appointment);
-        return Result.Success(dto);
-    }
-
-    private static AppointmentDto MapToDto(Appointment appointment)
-    {
-        return new AppointmentDto
-        {
-            Id = appointment.Id,
-            PatientId = appointment.PatientId,
-            PatientName = appointment.PatientName,
-            PatientDocumentNumber = appointment.PatientDocumentNumber,
-            PatientPhoneNumber = appointment.PatientPhoneNumber,
-            PatientEmail = appointment.PatientEmail,
-            DoctorId = appointment.DoctorId,
-            DoctorName = appointment.DoctorName,
-            Specialty = appointment.Specialty.ToString(),
-            HealthCenterId = appointment.HealthCenterId,
-            HealthCenterName = appointment.HealthCenterName,
-            ScheduledDate = appointment.ScheduledDate,
-            StartTime = appointment.StartTime.ToString("HH:mm"),
-            EndTime = appointment.EndTime.ToString("HH:mm"),
-            DurationMinutes = appointment.DurationMinutes,
-            Status = appointment.Status.ToString(),
-            AttentionType = appointment.AttentionType.ToString(),
-            Reason = appointment.Reason,
-            Notes = appointment.Notes,
-            CreatedAt = appointment.CreatedAt,
-            ConfirmedAt = appointment.ConfirmedAt,
-            CancelledAt = appointment.CancelledAt,
-            CompletedAt = appointment.CompletedAt
-        };
+        return Result.Success(AppointmentMapper.ToDto(appointment));
     }
 }
 

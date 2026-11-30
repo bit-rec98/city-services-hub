@@ -172,6 +172,7 @@ jobs:
           echo "NOTIFICATIONS_DB_PASSWORD=$(openssl rand -hex 16)"
           echo "JWT_SECRET_KEY=$(openssl rand -base64 48)"
           echo "REDIS_PASSWORD=$(openssl rand -hex 16)"
+          echo "DEMO_USERS_PASSWORD=Demo-$(openssl rand -hex 12)-1!"
         } > .env
 
     - name: Build and start the stack

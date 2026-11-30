@@ -17,14 +17,10 @@ public interface INotificationRepository : IRepository<Notification>
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Indica si ya existe una notificación para la referencia indicada y esa plantilla. Se usa para
+    /// Indica si ya existe una notificación creada a partir de ese evento de integración. Se usa para
     /// que los manejadores de eventos sean idempotentes.
     /// </summary>
-    Task<bool> ExistsForReferenceAsync(
-        string referenceType,
-        Guid referenceId,
-        string templateId,
-        CancellationToken cancellationToken = default);
+    Task<bool> ExistsForSourceEventAsync(Guid sourceEventId, CancellationToken cancellationToken = default);
 
     /// <summary>Cuenta notificaciones no leídas de un usuario.</summary>
     Task<int> GetUnreadCountAsync(Guid userId, CancellationToken cancellationToken = default);

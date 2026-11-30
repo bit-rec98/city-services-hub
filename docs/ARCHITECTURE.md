@@ -29,7 +29,7 @@ Cada servicio usa su propia base de datos (`identity_db`, `medical_appointments_
 |---|---|---|---|
 | API Gateway | `src/ApiGateway` | Enrutamiento (YARP), rate limiting por IP, CORS. Registra la validación de JWT, pero no exige autenticación en ninguna ruta: cada servicio valida el token | Implementado; destinos en `localhost` salvo en Docker Compose, que usa los nombres de servicio |
 | Identity | `src/Services/Identity` | Registro, login, emisión de JWT, usuarios y roles | Parcial |
-| Medical Appointments | `src/Services/MedicalAppointments` | Turnos médicos y centros de salud | Parcial |
+| Medical Appointments | `src/Services/MedicalAppointments` | Turnos médicos, centros de salud, médicos y horarios; reglas de reserva, franjas libres y administración del catálogo | Parcial |
 | Notifications | `src/Services/Notifications` | Notificaciones por usuario y despacho por canal; consume los eventos de turnos | Parcial; senders externos son stubs |
 | Frontend | `src/WebApp` | Interfaz de usuario | Parcial |
 | BuildingBlocks | `src/BuildingBlocks` | Código compartido: `Common`, `EventBus`, `Logging`, `Security` | Implementado |
@@ -64,7 +64,7 @@ Dependencias: `API → Application → Domain` e `Infrastructure → Application
 
 - **Autenticación:** JWT Bearer firmado con HS256. Un solo contrato de configuración (`JwtSettings:SecretKey`, `Issuer`, `Audience`) para Identity, Medical Appointments, Notifications y el gateway. Se validan firma, emisor, audiencia y expiración; solo se acepta HS256; la clave debe tener al menos 32 bytes y el servicio no arranca si falta.
 - **Contraseñas:** BCrypt (costo 12). La cuenta se bloquea 15 minutos tras 5 intentos fallidos.
-- **Autorización:** los endpoints de turnos y notificaciones exigen token. En Medical Appointments, un turno solo es accesible para su paciente titular o `Administrator`/`SuperAdmin`; la identidad se toma del token y los turnos ajenos responden `404`. Identity restringe `GET /auth/{id}` a administradores.
+- **Autorización:** los endpoints de turnos y notificaciones exigen token. En Medical Appointments, un turno solo es accesible para su paciente titular o `Administrator`/`SuperAdmin`; la identidad se toma del token y los turnos ajenos responden `404`. Identity restringe `GET /auth/{id}` a administradores. La administración de cada tema vive en `/api/v1/admin/<tema>/...` con políticas por rol (en turnos, `AppointmentsAdmin` y `AppointmentsStaff`), comprobadas en la API y otra vez en la capa de aplicación; detalle y permisos por rol en [ADMIN.md](ADMIN.md).
 - **CORS:** lista explícita de orígenes (`Cors:AllowedOrigins`); el comodín `*` se rechaza al iniciar.
 - **Secretos:** fuera del repositorio. Se inyectan por variables de entorno (`.env`, ignorado por git; plantilla en `.env.example`); `docker-compose.yml` falla si falta alguna.
 - **Base de datos:** un rol de PostgreSQL por servicio, dueño únicamente de su base; los servicios no usan la cuenta administradora.
@@ -77,7 +77,7 @@ Dependencias: `API → Application → Domain` e `Infrastructure → Application
 ## Comunicación
 
 - **Síncrona:** HTTP/REST entre el frontend y el gateway, y del gateway a los servicios.
-- **Asíncrona:** eventos de integración sobre **Redis Streams** ([ADR-002](architecture/decisions/ADR-002-event-bus.md)). Medical Appointments publica `AppointmentCreated`, `AppointmentConfirmed` y `AppointmentCancelled` en el stream `events:appointments`; Notifications los consume con su propio grupo, crea notificaciones in-app y reintenta o envía a un stream de fallidos si algo falla. Entrega al menos una vez, publicación de mejor esfuerzo (sin outbox). Detalle y operación en [docs/EVENTS.md](EVENTS.md).
+- **Asíncrona:** eventos de integración sobre **Redis Streams** ([ADR-002](architecture/decisions/ADR-002-event-bus.md)). Medical Appointments publica los eventos `AppointmentCreated`, `Confirmed`, `Cancelled`, `Rescheduled`, `Completed` y `NoShow` en el stream `events:appointments`; Notifications los consume con su propio grupo, crea notificaciones in-app y reintenta o envía a un stream de fallidos si algo falla. Entrega al menos una vez, publicación de mejor esfuerzo (sin outbox). Detalle y operación en [docs/EVENTS.md](EVENTS.md).
 
 ## Despliegue
 
@@ -91,6 +91,7 @@ Las decisiones de arquitectura se registran como ADR en [`docs/architecture/deci
 |---|---|---|
 | [ADR-001](architecture/decisions/ADR-001-jwt-signing-and-validation.md) | Firma y validación de JWT (HS256, clave compartida, helper común) | Aceptada |
 | [ADR-002](architecture/decisions/ADR-002-event-bus.md) | Bus de eventos: Redis Streams (sin RabbitMQ), entrega al menos una vez, sin outbox | Aceptada |
+| [ADR-003](architecture/decisions/ADR-003-admin-areas-and-roles.md) | Áreas de administración por tema y políticas por rol (defensa en profundidad) | Aceptada |
 
 Sigue sin decisión ni ADR la estrategia de refresco y revocación de tokens.
 

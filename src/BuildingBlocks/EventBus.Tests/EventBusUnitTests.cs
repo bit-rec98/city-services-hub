@@ -127,11 +127,11 @@ public class EventBusUnitTests
         await bus.PublishAsync(@event);
 
         stream.ToString().Should().Be("events:appointments");
-        captured.Should().NotBeNull();
-        captured!.Single(v => v.Name == RedisStreamNames.TypeField).Value.ToString()
+        var fields = captured.Should().NotBeNull().And.Subject;
+        fields.Single(v => v.Name == RedisStreamNames.TypeField).Value.ToString()
             .Should().Be(nameof(AppointmentCreatedIntegrationEvent));
-        captured.Single(v => v.Name == RedisStreamNames.IdField).Value.ToString().Should().Be(@event.Id.ToString());
-        captured.Single(v => v.Name == RedisStreamNames.PayloadField).Value.ToString().Should().Contain("Dra. García");
+        fields.Single(v => v.Name == RedisStreamNames.IdField).Value.ToString().Should().Be(@event.Id.ToString());
+        fields.Single(v => v.Name == RedisStreamNames.PayloadField).Value.ToString().Should().Contain("Dra. García");
         database.Verify(d => d.StreamAddAsync(It.IsAny<RedisKey>(), It.IsAny<NameValueEntry[]>(), It.IsAny<RedisValue?>(),
             500, true, It.IsAny<CommandFlags>()), Times.Once);
     }

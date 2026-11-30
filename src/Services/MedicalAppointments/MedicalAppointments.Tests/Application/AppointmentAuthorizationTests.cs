@@ -1,11 +1,13 @@
 using CityServicesHub.BuildingBlocks.Common.Interfaces;
 using CityServicesHub.BuildingBlocks.EventBus.Abstractions;
 using CityServicesHub.BuildingBlocks.EventBus.Contracts;
+using MedicalAppointments.Application.Booking;
 using MedicalAppointments.Application.Commands;
 using MedicalAppointments.Application.Queries;
 using MedicalAppointments.Domain.Entities;
 using MedicalAppointments.Domain.Enums;
 using MedicalAppointments.Domain.Interfaces;
+using MedicalAppointments.Domain.ValueObjects;
 
 namespace MedicalAppointments.Tests.Application;
 
@@ -304,8 +306,12 @@ public class AppointmentAuthorizationTests
 
     private CreateAppointmentCommandHandler CreateHandler(ICurrentUserService user)
     {
-        var doctor = Doctor.Create("Ana", "García", "MP-1", MedicalSpecialty.GeneralMedicine);
         var center = HealthCenter.Create("Centro 1", "C1", "Calle 1", "Córdoba", "Córdoba");
+        var doctor = Doctor.Create("Ana", "García", "MP-1", MedicalSpecialty.GeneralMedicine);
+        doctor.AssignToHealthCenter(center.Id);
+        foreach (var day in Enum.GetValues<DayOfWeek>())
+            doctor.AddSchedule(new DoctorSchedule(doctor.Id, center.Id, day, TimeSlot.Create(8, 0, 18, 0)));
+
         _doctors.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(doctor);
         _healthCenters.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(center);
         _appointments
@@ -318,7 +324,8 @@ public class AppointmentAuthorizationTests
             .ReturnsAsync((Appointment a, CancellationToken _) => a);
 
         return new CreateAppointmentCommandHandler(
-            _appointments.Object, _doctors.Object, _healthCenters.Object, user, _eventBus.Object);
+            _appointments.Object, _doctors.Object, _healthCenters.Object, user, _eventBus.Object,
+            new BookingClock(TimeProvider.System, TimeZoneInfo.Utc));
     }
 
     private CreateAppointmentCommand CreateCommand(Guid patientIdFromBody) => new(

@@ -61,15 +61,9 @@ public class NotificationRepository : INotificationRepository
         return await _context.Notifications.AnyAsync(n => n.Id == id, cancellationToken);
     }
 
-    public async Task<bool> ExistsForReferenceAsync(
-        string referenceType,
-        Guid referenceId,
-        string templateId,
-        CancellationToken cancellationToken = default)
+    public async Task<bool> ExistsForSourceEventAsync(Guid sourceEventId, CancellationToken cancellationToken = default)
     {
-        return await _context.Notifications.AnyAsync(
-            n => n.ReferenceType == referenceType && n.ReferenceId == referenceId && n.TemplateId == templateId,
-            cancellationToken);
+        return await _context.Notifications.AnyAsync(n => n.SourceEventId == sourceEventId, cancellationToken);
     }
 
     public async Task<int> CountAsync(

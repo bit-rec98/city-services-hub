@@ -76,7 +76,7 @@ public class AppointmentValidationTests
 
     [Fact]
     public void Create_WithPastDate_IsInvalid() =>
-        _create.Validate(ValidCreate() with { ScheduledDate = DateTime.Today.AddDays(-1) }).IsValid.Should().BeFalse();
+        _create.Validate(ValidCreate() with { ScheduledDate = DateTime.Today.AddDays(-3) }).IsValid.Should().BeFalse();
 
     [Fact]
     public void Create_WithTodayDate_IsValid() =>

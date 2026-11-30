@@ -18,6 +18,19 @@ public sealed class IdentityApiFixture : IAsyncLifetime
 
     public HttpClient Client { get; private set; } = null!;
 
+    /// <summary>Contraseña de prueba de las cuentas de demostración (solo existe en las pruebas).</summary>
+    public const string DemoUsersPassword = "Demo-Users1!-integration";
+
+    /// <summary>Ejecuta la carga de usuarios de demostración con la contraseña indicada y devuelve cuántos creó.</summary>
+    public async Task<int> RunDemoUsersSeedAsync(string? password)
+    {
+        using var scope = _factory!.Services.CreateScope();
+        return await DemoUsersSeeder.SeedAsync(
+            scope.ServiceProvider.GetRequiredService<IdentityDbContext>(),
+            scope.ServiceProvider.GetRequiredService<Identity.Application.Interfaces.IPasswordHasher>(),
+            password);
+    }
+
     public async Task InitializeAsync()
     {
         await _postgres.InitializeAsync();
@@ -32,6 +45,8 @@ public sealed class IdentityApiFixture : IAsyncLifetime
             builder.UseSetting("ConnectionStrings:IdentityDb", connectionString);
             builder.UseSetting("ConnectionStrings:Redis", _redis.ConnectionString);
             builder.UseSetting("Database:MigrateOnStartup", "true");
+            builder.UseSetting("Seed:DemoData", "true");
+            builder.UseSetting("Seed:DemoUsersPassword", DemoUsersPassword);
         });
 
         Client = _factory.CreateClient();

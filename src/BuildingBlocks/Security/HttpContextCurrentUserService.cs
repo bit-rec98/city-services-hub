@@ -22,19 +22,21 @@ public class HttpContextCurrentUserService : ICurrentUserService
 
     public bool IsAuthenticated => Principal?.Identity?.IsAuthenticated == true;
 
-    public string? UserId => IsAuthenticated
-        ? Principal!.FindFirstValue(ClaimTypes.NameIdentifier) ?? Principal.FindFirstValue("sub")
-        : null;
+    /// <summary>La identidad autenticada, o <c>null</c> si no hay petición o el usuario es anónimo.</summary>
+    private ClaimsPrincipal? Authenticated => Principal is { Identity.IsAuthenticated: true } principal ? principal : null;
 
-    public string? UserName => IsAuthenticated ? Principal!.Identity?.Name : null;
+    public string? UserId =>
+        Authenticated?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Authenticated?.FindFirstValue("sub");
 
-    public string? Email => IsAuthenticated
-        ? Principal!.FindFirstValue(ClaimTypes.Email) ?? Principal.FindFirstValue("email")
-        : null;
+    public string? UserName => Authenticated?.Identity?.Name;
 
-    public IEnumerable<string> Roles => IsAuthenticated
-        ? Principal!.FindAll(ClaimTypes.Role).Concat(Principal.FindAll("role")).Select(c => c.Value).Distinct()
-        : Enumerable.Empty<string>();
+    public string? Email =>
+        Authenticated?.FindFirstValue(ClaimTypes.Email) ?? Authenticated?.FindFirstValue("email");
+
+    public IEnumerable<string> Roles =>
+        Authenticated is { } principal
+            ? principal.FindAll(ClaimTypes.Role).Concat(principal.FindAll("role")).Select(c => c.Value).Distinct()
+            : Enumerable.Empty<string>();
 
     public bool IsInRole(string role) => Roles.Contains(role, StringComparer.Ordinal);
 

@@ -44,7 +44,7 @@ Si el manejador lanza una excepción, el mensaje **no** se confirma: queda pendi
 | `[EventTopic("...")]` | `Abstractions/` | Declara el tema del evento; define en qué stream se guarda. |
 | `IEventBus` | `Abstractions/` | Publicar (`PublishAsync`). Es lo único que usa un productor. |
 | `IIntegrationEventHandler<TEvent>` | `Abstractions/` | Contrato de un manejador (`HandleAsync`). |
-| Contratos de turnos | `Contracts/AppointmentEvents.cs` | `AppointmentCreated/Confirmed/CancelledIntegrationEvent`. Son el formato público del mensaje. |
+| Contratos de turnos | `Contracts/AppointmentEvents.cs` | `AppointmentCreated/Confirmed/Cancelled/Rescheduled/Completed/NoShowIntegrationEvent`. Son el formato público del mensaje. |
 | `RedisStreamEventBus` | raíz | Implementación de `IEventBus` sobre `XADD`. |
 | `RedisStreamConsumer` | raíz | `BackgroundService` que consume, confirma, reintenta y mueve a fallidos. |
 | `EventHandlerRegistry` | raíz | Qué manejadores atienden cada tipo de evento; lo llena `AddEventHandler`. |

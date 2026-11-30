@@ -1,6 +1,7 @@
 using CityServicesHub.BuildingBlocks.EventBus;
 using CityServicesHub.BuildingBlocks.Logging;
 using CityServicesHub.BuildingBlocks.Security;
+using MedicalAppointments.API;
 using Microsoft.EntityFrameworkCore;
 using MedicalAppointments.Infrastructure.Data;
 using MedicalAppointments.Application;
@@ -13,7 +14,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseSerilogLogging();
 
 // Agregar servicios
-builder.Services.AddControllers();
+// Los enums aceptan su nombre o su número en el JSON ("Monday" o 1)
+builder.Services.AddControllers()
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -24,8 +27,14 @@ builder.Services.AddSwaggerGen(c =>
 builder.Services.AddCityServicesJwtAuthentication(builder.Configuration);
 builder.Services.AddCityServicesCurrentUser();
 
+// Políticas por tema: el catálogo lo administran Administrator/SuperAdmin; completar turnos y marcar
+// ausencias, también HealthWorker.
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AppointmentsPolicies.Admin, policy => policy.RequireRole(AppointmentsPolicies.AdminRoles))
+    .AddPolicy(AppointmentsPolicies.Staff, policy => policy.RequireRole(AppointmentsPolicies.StaffRoles));
+
 // Servicios de capas Application e Infrastructure
-builder.Services.AddMedicalAppointmentsApplication();
+builder.Services.AddMedicalAppointmentsApplication(builder.Configuration["Booking:TimeZoneId"]);
 builder.Services.AddMedicalAppointmentsInfrastructure(builder.Configuration);
 
 // Bus de eventos (Redis Streams): publica los eventos de turnos para otros servicios

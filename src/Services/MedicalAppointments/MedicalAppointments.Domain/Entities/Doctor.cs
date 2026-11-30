@@ -117,6 +117,26 @@ public class Doctor : AggregateRoot
             _schedules.Remove(schedule);
     }
 
+    /// <summary>Indica si el médico atiende esa especialidad (principal o secundaria).</summary>
+    public bool Handles(MedicalSpecialty specialty) =>
+        PrimarySpecialty == specialty || _secondarySpecialties.Contains(specialty);
+
+    /// <summary>Indica si el médico está asignado al centro de salud.</summary>
+    public bool WorksAt(Guid healthCenterId) => _healthCenterIds.Contains(healthCenterId);
+
+    /// <summary>Horarios activos del médico en un centro de salud para un día de la semana.</summary>
+    public IEnumerable<DoctorSchedule> ActiveSchedulesFor(Guid healthCenterId, DayOfWeek dayOfWeek) =>
+        _schedules.Where(s => s.IsActive && s.HealthCenterId == healthCenterId && s.DayOfWeek == dayOfWeek);
+
+    public void UpdateProfile(string firstName, string lastName, string licenseNumber, MedicalSpecialty primarySpecialty)
+    {
+        FirstName = firstName;
+        LastName = lastName;
+        LicenseNumber = licenseNumber;
+        PrimarySpecialty = primarySpecialty;
+        _secondarySpecialties.Remove(primarySpecialty);
+    }
+
     public void Activate() => IsActive = true;
     public void Deactivate() => IsActive = false;
 }
@@ -142,6 +162,9 @@ public class DoctorSchedule : Entity
         TimeSlot timeSlot,
         int maxAppointmentsPerSlot = 1) : base(Guid.NewGuid())
     {
+        if (maxAppointmentsPerSlot < 1)
+            throw new ArgumentException("El máximo de turnos por franja debe ser al menos 1.", nameof(maxAppointmentsPerSlot));
+
         DoctorId = doctorId;
         HealthCenterId = healthCenterId;
         DayOfWeek = dayOfWeek;

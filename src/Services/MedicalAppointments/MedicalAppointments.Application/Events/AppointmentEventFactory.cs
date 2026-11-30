@@ -29,6 +29,39 @@ public static class AppointmentEventFactory
         StartTime = appointment.StartTime.ToString("HH:mm")
     };
 
+    public static AppointmentRescheduledIntegrationEvent Rescheduled(
+        Appointment appointment, DateTime previousDate, TimeOnly previousStartTime) => new()
+    {
+        AppointmentId = appointment.Id,
+        PatientId = appointment.PatientId,
+        DoctorName = appointment.DoctorName,
+        HealthCenterName = appointment.HealthCenterName,
+        ScheduledDate = appointment.ScheduledDate.Date,
+        StartTime = appointment.StartTime.ToString("HH:mm"),
+        PreviousScheduledDate = previousDate.Date,
+        PreviousStartTime = previousStartTime.ToString("HH:mm")
+    };
+
+    public static AppointmentCompletedIntegrationEvent Completed(Appointment appointment) => new()
+    {
+        AppointmentId = appointment.Id,
+        PatientId = appointment.PatientId,
+        DoctorName = appointment.DoctorName,
+        HealthCenterName = appointment.HealthCenterName,
+        ScheduledDate = appointment.ScheduledDate.Date,
+        StartTime = appointment.StartTime.ToString("HH:mm")
+    };
+
+    public static AppointmentNoShowIntegrationEvent NoShow(Appointment appointment) => new()
+    {
+        AppointmentId = appointment.Id,
+        PatientId = appointment.PatientId,
+        DoctorName = appointment.DoctorName,
+        HealthCenterName = appointment.HealthCenterName,
+        ScheduledDate = appointment.ScheduledDate.Date,
+        StartTime = appointment.StartTime.ToString("HH:mm")
+    };
+
     public static AppointmentCancelledIntegrationEvent Cancelled(Appointment appointment, string reason) => new()
     {
         AppointmentId = appointment.Id,

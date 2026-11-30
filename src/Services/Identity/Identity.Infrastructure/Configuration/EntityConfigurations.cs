@@ -1,6 +1,8 @@
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Identity.Domain.Entities;
+using Identity.Domain.Enums;
 
 namespace Identity.Infrastructure.Configuration;
 
@@ -150,9 +152,15 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .HasMaxLength(256);
 
         // Roles como JSON
+        // El comparador por contenido hace que EF detecte un rol agregado o quitado de una lista ya cargada
+        // (UserRepository no llama a Update() sobre usuarios rastreados).
         builder.Property("_roles")
             .HasColumnName("Roles")
-            .HasColumnType("jsonb");
+            .HasColumnType("jsonb")
+            .Metadata.SetValueComparer(new ValueComparer<List<UserRole>>(
+                (left, right) => ReferenceEquals(left, right) || (left != null && right != null && left.SequenceEqual(right)),
+                list => list.Aggregate(0, (hash, item) => HashCode.Combine(hash, item)),
+                list => list.ToList()));
 
         // Relación con RefreshTokens
         builder.HasMany(u => u.RefreshTokens)

@@ -138,7 +138,13 @@ public class DoctorRepository : IDoctorRepository
 
     public async Task UpdateAsync(Doctor entity, CancellationToken cancellationToken = default)
     {
-        _context.Doctors.Update(entity);
+        // Si el médico ya está rastreado (se cargó en esta petición), SaveChanges detecta sus cambios y
+        // los horarios nuevos. Update() marcaría los horarios nuevos como modificados y fallaría.
+        if (_context.Entry(entity).State == EntityState.Detached)
+        {
+            _context.Doctors.Update(entity);
+        }
+
         await _context.SaveChangesAsync(cancellationToken);
     }
 
@@ -330,6 +336,81 @@ public class AppointmentRepository : IAppointmentRepository
             query = query.Where(a => a.Id != excludeAppointmentId.Value);
 
         return await query.AnyAsync(cancellationToken);
+    }
+
+    public async Task<bool> HasPatientConflictAsync(
+        Guid patientId,
+        DateTime date,
+        TimeOnly startTime,
+        TimeOnly endTime,
+        Guid? excludeAppointmentId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _context.Appointments
+            .Where(a => a.PatientId == patientId &&
+                       a.ScheduledDate == date.Date &&
+                       a.Status != AppointmentStatus.Cancelled &&
+                       a.Status != AppointmentStatus.NoShow &&
+                       a.StartTime < endTime && a.EndTime > startTime);
+
+        if (excludeAppointmentId.HasValue)
+            query = query.Where(a => a.Id != excludeAppointmentId.Value);
+
+        return await query.AnyAsync(cancellationToken);
+    }
+
+    public async Task<bool> HasUpcomingAsync(
+        Guid doctorId,
+        Guid? healthCenterId,
+        DayOfWeek? dayOfWeek,
+        DateTime fromDate,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _context.Appointments
+            .Where(a => a.DoctorId == doctorId &&
+                       a.ScheduledDate >= fromDate.Date &&
+                       a.Status != AppointmentStatus.Cancelled &&
+                       a.Status != AppointmentStatus.Completed &&
+                       a.Status != AppointmentStatus.NoShow);
+
+        if (healthCenterId.HasValue)
+            query = query.Where(a => a.HealthCenterId == healthCenterId.Value);
+
+        if (dayOfWeek.HasValue)
+            query = query.Where(a => a.ScheduledDate.DayOfWeek == dayOfWeek.Value);
+
+        return await query.AnyAsync(cancellationToken);
+    }
+
+    public async Task<(IReadOnlyList<Appointment> Items, int TotalCount)> SearchAsync(
+        AppointmentSearchCriteria criteria,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _context.Appointments.AsQueryable();
+
+        if (criteria.From.HasValue)
+            query = query.Where(a => a.ScheduledDate >= criteria.From.Value.Date);
+        if (criteria.To.HasValue)
+            query = query.Where(a => a.ScheduledDate <= criteria.To.Value.Date);
+        if (criteria.DoctorId.HasValue)
+            query = query.Where(a => a.DoctorId == criteria.DoctorId.Value);
+        if (criteria.HealthCenterId.HasValue)
+            query = query.Where(a => a.HealthCenterId == criteria.HealthCenterId.Value);
+        if (criteria.PatientId.HasValue)
+            query = query.Where(a => a.PatientId == criteria.PatientId.Value);
+        if (criteria.Status.HasValue)
+            query = query.Where(a => a.Status == criteria.Status.Value);
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderBy(a => a.ScheduledDate).ThenBy(a => a.StartTime).ThenBy(a => a.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, total);
     }
 
     public async Task<IEnumerable<Appointment>> GetByDateRangeAsync(

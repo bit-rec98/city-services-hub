@@ -53,6 +53,26 @@ public record DoctorDto
     public int DefaultAppointmentDuration { get; init; }
     public bool IsActive { get; init; }
     public IEnumerable<string> SecondarySpecialties { get; init; } = Enumerable.Empty<string>();
+
+    /// <summary>Centros de salud donde atiende el médico.</summary>
+    public IEnumerable<Guid> HealthCenterIds { get; init; } = Enumerable.Empty<Guid>();
+
+    /// <summary>Horarios de atención. Solo se completan en el detalle del médico.</summary>
+    public IEnumerable<DoctorScheduleDto> Schedules { get; init; } = Enumerable.Empty<DoctorScheduleDto>();
+}
+
+/// <summary>
+/// DTO de un horario de atención de un médico en un centro de salud.
+/// </summary>
+public record DoctorScheduleDto
+{
+    public Guid Id { get; init; }
+    public Guid HealthCenterId { get; init; }
+    public string DayOfWeek { get; init; } = null!;
+    public string StartTime { get; init; } = null!;
+    public string EndTime { get; init; } = null!;
+    public int MaxAppointmentsPerSlot { get; init; }
+    public bool IsActive { get; init; }
 }
 
 /// <summary>

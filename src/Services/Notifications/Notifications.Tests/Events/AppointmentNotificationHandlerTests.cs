@@ -23,7 +23,7 @@ public class AppointmentNotificationHandlerTests
     public AppointmentNotificationHandlerTests()
     {
         _repository
-            .Setup(r => r.ExistsForReferenceAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(r => r.ExistsForSourceEventAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         _sender
@@ -45,8 +45,9 @@ public class AppointmentNotificationHandlerTests
     public async Task Created_SendsAnInAppNotificationToThePatient()
     {
         var handler = new AppointmentCreatedNotificationHandler(_sender.Object, _repository.Object);
+        var @event = Created();
 
-        await handler.HandleAsync(Created());
+        await handler.HandleAsync(@event);
 
         _sender.Verify(s => s.Send(
             It.Is<SendNotificationCommand>(c =>
@@ -56,6 +57,7 @@ public class AppointmentNotificationHandlerTests
                 c.ReferenceType == "Appointment" &&
                 c.ReferenceId == AppointmentId &&
                 c.TemplateId == nameof(AppointmentCreatedIntegrationEvent) &&
+                c.SourceEventId == @event.Id &&
                 c.Title == "Turno agendado" &&
                 c.Content.Contains("Dra. García") &&
                 c.Content.Contains("15/12/2026") &&
@@ -102,14 +104,71 @@ public class AppointmentNotificationHandlerTests
     [Fact]
     public async Task AlreadyNotified_DoesNotCreateADuplicate()
     {
+        var @event = Created();
         _repository
-            .Setup(r => r.ExistsForReferenceAsync("Appointment", AppointmentId, nameof(AppointmentCreatedIntegrationEvent), It.IsAny<CancellationToken>()))
+            .Setup(r => r.ExistsForSourceEventAsync(@event.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         var handler = new AppointmentCreatedNotificationHandler(_sender.Object, _repository.Object);
 
-        await handler.HandleAsync(Created());
+        await handler.HandleAsync(@event);
 
         _sender.Verify(s => s.Send(It.IsAny<SendNotificationCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Rescheduled_MentionsThePreviousAndTheNewTimeWithHighPriority()
+    {
+        var handler = new AppointmentRescheduledNotificationHandler(_sender.Object, _repository.Object);
+        var @event = new AppointmentRescheduledIntegrationEvent
+        {
+            AppointmentId = AppointmentId, PatientId = PatientId, DoctorName = "Dr. Pérez", HealthCenterName = "Centro 2",
+            ScheduledDate = new DateTime(2026, 12, 22), StartTime = "11:00",
+            PreviousScheduledDate = new DateTime(2026, 12, 20), PreviousStartTime = "09:00"
+        };
+
+        await handler.HandleAsync(@event);
+
+        _sender.Verify(s => s.Send(
+            It.Is<SendNotificationCommand>(c =>
+                c.Title == "Turno reprogramado" && c.Priority == NotificationPriority.High &&
+                c.Content.Contains("20/12/2026") && c.Content.Contains("09:00") &&
+                c.Content.Contains("22/12/2026") && c.Content.Contains("11:00") &&
+                c.TemplateId == nameof(AppointmentRescheduledIntegrationEvent)),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Completed_SendsAnInformationalNotification()
+    {
+        var handler = new AppointmentCompletedNotificationHandler(_sender.Object, _repository.Object);
+        var @event = new AppointmentCompletedIntegrationEvent
+        {
+            AppointmentId = AppointmentId, PatientId = PatientId, DoctorName = "Dr. Pérez", HealthCenterName = "Centro 2",
+            ScheduledDate = new DateTime(2026, 12, 20), StartTime = "09:00"
+        };
+
+        await handler.HandleAsync(@event);
+
+        _sender.Verify(s => s.Send(
+            It.Is<SendNotificationCommand>(c => c.Title == "Atención finalizada" && c.Priority == NotificationPriority.Normal),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task NoShow_SendsAHighPriorityNotification()
+    {
+        var handler = new AppointmentNoShowNotificationHandler(_sender.Object, _repository.Object);
+        var @event = new AppointmentNoShowIntegrationEvent
+        {
+            AppointmentId = AppointmentId, PatientId = PatientId, DoctorName = "Dr. Pérez", HealthCenterName = "Centro 2",
+            ScheduledDate = new DateTime(2026, 12, 20), StartTime = "09:00"
+        };
+
+        await handler.HandleAsync(@event);
+
+        _sender.Verify(s => s.Send(
+            It.Is<SendNotificationCommand>(c => c.Title == "Ausencia registrada" && c.Priority == NotificationPriority.High),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

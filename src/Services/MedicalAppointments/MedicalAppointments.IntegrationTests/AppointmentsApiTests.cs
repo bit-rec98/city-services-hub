@@ -12,7 +12,7 @@ namespace MedicalAppointments.IntegrationTests;
 /// autorización por propietario y persistencia contra PostgreSQL (migraciones incluidas).
 /// </summary>
 [Trait("Category", "Integration")]
-public class AppointmentsApiTests : IClassFixture<AppointmentsApiFixture>
+public partial class AppointmentsApiTests : IClassFixture<AppointmentsApiFixture>
 {
     private const string Citizen = "Citizen";
     private const string Administrator = "Administrator";
@@ -377,6 +377,211 @@ public class AppointmentsApiTests : IClassFixture<AppointmentsApiFixture>
         (await _api.EventStreamLengthAsync()).Should().Be(before);
     }
 
+    // ---- helpers de agenda ----
+
+    /// <summary>Próxima fecha (a partir de dentro de una semana) que cae en el día de la semana indicado.</summary>
+    private static DateTime NextWeekday(DayOfWeek day)
+    {
+        var date = DateTime.Today.AddDays(7);
+        while (date.DayOfWeek != day)
+            date = date.AddDays(1);
+        return date;
+    }
+
+    private async Task<List<JsonElement>> SlotsAsync(string token, Guid doctorId, Guid healthCenterId, DateTime date)
+    {
+        var response = await SendAsync(
+            HttpMethod.Get, $"/appointments/available-slots?doctorId={doctorId}&healthCenterId={healthCenterId}&date={date:yyyy-MM-dd}", token);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        return (await ReadJsonAsync(response)).EnumerateArray().ToList();
+    }
+
+    private Task<HttpResponseMessage> BookDemoAsync(
+        string token, Guid doctorId, Guid centerId, int specialty, DateTime date, string start) =>
+        SendAsync(HttpMethod.Post, "/appointments", token, new
+        {
+            patientName = "Demo",
+            patientDocumentNumber = "12345678",
+            doctorId,
+            healthCenterId = centerId,
+            specialty,
+            scheduledDate = date.ToString("yyyy-MM-ddTHH:mm:ss"),
+            startTime = start,
+            attentionType = 0
+        });
+
+    private static async Task<string> MessageAsync(HttpResponseMessage response) =>
+        (await ReadJsonAsync(response)).GetProperty("message").GetString()!;
+
+    // ---- médicos ----
+
+    [Fact]
+    public async Task Doctors_RequireAuthentication() =>
+        (await SendAsync(HttpMethod.Get, "/doctors")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+    [Fact]
+    public async Task Doctors_CanBeFilteredBySpecialtyAndHealthCenter()
+    {
+        var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+
+        var cardiologists = await ReadJsonAsync(await SendAsync(HttpMethod.Get, "/doctors?specialty=2", token));
+        var atSur = await ReadJsonAsync(await SendAsync(HttpMethod.Get, $"/doctors?healthCenterId={DemoData.HealthCenterSurId}", token));
+
+        cardiologists.EnumerateArray().Select(d => d.GetProperty("id").GetGuid()).Should().Contain(DemoData.DoctorCardiologyId)
+            .And.NotContain(DemoData.DoctorDermatologyId);
+        atSur.EnumerateArray().Select(d => d.GetProperty("id").GetGuid()).Should()
+            .Contain(new[] { DemoData.DoctorGeneralId, DemoData.DoctorDermatologyId }).And.NotContain(DemoData.DoctorCardiologyId);
+        cardiologists.EnumerateArray().First().GetProperty("healthCenterIds").EnumerateArray().Select(x => x.GetGuid())
+            .Should().Contain(DemoData.HealthCenterNorteId);
+    }
+
+    // ---- franjas libres ----
+
+    [Fact]
+    public async Task AvailableSlots_ListTheScheduleCutIntoTheDoctorsDuration()
+    {
+        var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+
+        var slots = await SlotsAsync(token, DemoData.DoctorCardiologyId, DemoData.HealthCenterNorteId, NextWeekday(DayOfWeek.Thursday));
+
+        // Horario de la cardióloga: 08:00-13:00 con franjas de 30 minutos
+        slots.Select(s => s.GetProperty("startTime").GetString()).Should().Equal(
+            "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "12:30");
+        slots[0].GetProperty("endTime").GetString().Should().Be("08:30");
+        slots[0].GetProperty("doctorName").GetString().Should().Contain("Ruiz");
+        slots[0].GetProperty("healthCenterName").GetString().Should().Be("Centro de Salud Norte");
+    }
+
+    [Fact]
+    public async Task AvailableSlots_ARequestedSlotDisappearsOnceBooked()
+    {
+        var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+        var thursday = NextWeekday(DayOfWeek.Thursday).AddDays(7);
+
+        (await BookDemoAsync(token, DemoData.DoctorCardiologyId, DemoData.HealthCenterNorteId, 2, thursday, "09:30:00"))
+            .StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var slots = await SlotsAsync(token, DemoData.DoctorCardiologyId, DemoData.HealthCenterNorteId, thursday);
+        slots.Select(s => s.GetProperty("startTime").GetString()).Should().NotContain("09:30").And.Contain("09:00").And.Contain("10:00");
+    }
+
+    [Fact]
+    public async Task AvailableSlots_AreEmptyOnADayTheDoctorDoesNotWork()
+    {
+        var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+
+        (await SlotsAsync(token, DemoData.DoctorCardiologyId, DemoData.HealthCenterNorteId, NextWeekday(DayOfWeek.Wednesday)))
+            .Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AvailableSlots_AreEmptyForADoctorWhoDoesNotWorkAtTheCenter()
+    {
+        var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+
+        (await SlotsAsync(token, DemoData.DoctorCardiologyId, DemoData.HealthCenterSurId, NextWeekday(DayOfWeek.Tuesday)))
+            .Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AvailableSlots_ForAnUnknownDoctorOrCenter_ReturnNotFound()
+    {
+        var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+        var date = NextWeekday(DayOfWeek.Tuesday).ToString("yyyy-MM-dd");
+
+        (await SendAsync(HttpMethod.Get, $"/appointments/available-slots?doctorId={Guid.NewGuid()}&healthCenterId={DemoData.HealthCenterNorteId}&date={date}", token))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await SendAsync(HttpMethod.Get, $"/appointments/available-slots?doctorId={DemoData.DoctorCardiologyId}&healthCenterId={Guid.NewGuid()}&date={date}", token))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task AvailableSlots_RequireAuthentication() =>
+        (await SendAsync(HttpMethod.Get, $"/appointments/available-slots?doctorId={DemoData.DoctorCardiologyId}&healthCenterId={DemoData.HealthCenterNorteId}&date=2030-01-01"))
+            .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+    // ---- reglas de reserva ----
+
+    [Fact]
+    public async Task Booking_OutsideTheDoctorsSchedule_IsRejected()
+    {
+        var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+
+        var onAnotherWeekday = await BookDemoAsync(token, DemoData.DoctorCardiologyId, DemoData.HealthCenterNorteId, 2, NextWeekday(DayOfWeek.Wednesday), "09:00:00");
+        var tooLate = await BookDemoAsync(token, DemoData.DoctorCardiologyId, DemoData.HealthCenterNorteId, 2, NextWeekday(DayOfWeek.Tuesday), "15:00:00");
+
+        onAnotherWeekday.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await MessageAsync(onAnotherWeekday)).Should().Contain("horario de atención");
+        tooLate.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Booking_AtADoctorWhoDoesNotWorkAtTheCenter_IsRejected()
+    {
+        var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+
+        var response = await BookDemoAsync(token, DemoData.DoctorCardiologyId, DemoData.HealthCenterSurId, 2, NextWeekday(DayOfWeek.Tuesday), "09:00:00");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await MessageAsync(response)).Should().Contain("no atiende en el centro");
+    }
+
+    [Fact]
+    public async Task Booking_ASpecialtyTheDoctorDoesNotHandle_IsRejected()
+    {
+        var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+
+        var response = await BookDemoAsync(token, DemoData.DoctorCardiologyId, DemoData.HealthCenterNorteId, 1, NextWeekday(DayOfWeek.Tuesday), "09:00:00");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await MessageAsync(response)).Should().Contain("especialidad");
+    }
+
+    [Fact]
+    public async Task Booking_AStartThatIsNotOnTheSlotGrid_IsRejected()
+    {
+        var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+
+        var response = await BookDemoAsync(token, DemoData.DoctorCardiologyId, DemoData.HealthCenterNorteId, 2, NextWeekday(DayOfWeek.Tuesday), "09:10:00");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await MessageAsync(response)).Should().Contain("franja");
+    }
+
+    [Fact]
+    public async Task Booking_InThePastOrTooFarAhead_IsRejected()
+    {
+        var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+
+        var past = await BookDemoAsync(token, DemoData.DoctorGeneralId, DemoData.HealthCenterNorteId, 0, DateTime.Today.AddDays(-5), "09:00:00");
+        var farAhead = await BookDemoAsync(token, DemoData.DoctorGeneralId, DemoData.HealthCenterNorteId, 0, DateTime.Today.AddDays(200), "09:00:00");
+
+        past.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        farAhead.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await MessageAsync(farAhead)).Should().Contain("anticipación");
+    }
+
+    [Fact]
+    public async Task Booking_TwoOverlappingAppointmentsWithDifferentDoctors_IsAConflictForThePatient()
+    {
+        var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+        var monday = NextWeekday(DayOfWeek.Monday).AddDays(14);
+        var (otherDoctor, otherCenter) = await NewDoctorAsync();
+
+        (await BookDemoAsync(token, DemoData.DoctorGeneralId, DemoData.HealthCenterNorteId, 0, monday, "09:00:00"))
+            .StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // El otro médico está libre a esa hora; el que está ocupado es el paciente.
+        var overlapping = await SendAsync(HttpMethod.Post, "/appointments", token,
+            NewAppointment(otherDoctor, otherCenter, "09:00:00", date: monday));
+        var adjacent = await SendAsync(HttpMethod.Post, "/appointments", token,
+            NewAppointment(otherDoctor, otherCenter, "09:30:00", date: monday));
+
+        overlapping.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await MessageAsync(overlapping)).Should().Contain("paciente");
+        adjacent.StatusCode.Should().Be(HttpStatusCode.Created); // consecutivo, sin superposición
+    }
+
     // ---- datos de demostración ----
 
     [Fact]
@@ -390,9 +595,14 @@ public class AppointmentsApiTests : IClassFixture<AppointmentsApiFixture>
     }
 
     [Fact]
-    public async Task DemoData_CanBeBookedWithTheDocumentedIds()
+    public async Task DemoData_CanBeBookedWithTheDocumentedIds_ThroughTheAvailableSlots()
     {
         var token = TestJwt.Create(Guid.NewGuid(), Citizen);
+        var tuesday = NextWeekday(DayOfWeek.Tuesday); // la cardióloga atiende martes y jueves por la mañana
+
+        var slots = await SlotsAsync(token, DemoData.DoctorCardiologyId, DemoData.HealthCenterNorteId, tuesday);
+        slots.Should().NotBeEmpty();
+        var first = slots.First();
 
         var response = await SendAsync(HttpMethod.Post, "/appointments", token, new
         {
@@ -401,8 +611,8 @@ public class AppointmentsApiTests : IClassFixture<AppointmentsApiFixture>
             doctorId = DemoData.DoctorCardiologyId,
             healthCenterId = DemoData.HealthCenterNorteId,
             specialty = 2,
-            scheduledDate = DateTime.Today.AddDays(30).ToString("yyyy-MM-ddTHH:mm:ss"),
-            startTime = "16:00:00",
+            scheduledDate = tuesday.ToString("yyyy-MM-ddTHH:mm:ss"),
+            startTime = first.GetProperty("startTime").GetString() + ":00",
             attentionType = 0
         });
 
@@ -414,6 +624,18 @@ public class AppointmentsApiTests : IClassFixture<AppointmentsApiFixture>
     public async Task DemoDataSeeder_IsIdempotent()
     {
         (await _api.RunDemoSeedAgainAsync()).Should().BeFalse("ya había centros de salud");
+    }
+
+    [Fact]
+    public async Task DemoDataSeeder_RestoresSchedulesMissingFromAnOlderDatabase()
+    {
+        await _api.RemoveSchedulesOfAsync(DemoData.DoctorPediatricsId);
+        (await _api.CountSchedulesOfAsync(DemoData.DoctorPediatricsId)).Should().Be(0);
+
+        (await _api.RunDemoSeedAgainAsync()).Should().BeTrue("faltaban horarios");
+
+        (await _api.CountSchedulesOfAsync(DemoData.DoctorPediatricsId)).Should().Be(5); // lunes a viernes
+        (await _api.RunDemoSeedAgainAsync()).Should().BeFalse();
     }
 
     [Fact]

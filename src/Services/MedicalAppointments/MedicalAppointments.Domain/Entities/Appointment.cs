@@ -92,7 +92,7 @@ public class Appointment : AggregateRoot
         AttentionType attentionType = AttentionType.InPerson,
         string? reason = null)
     {
-        if (scheduledDate.Date < DateTime.Today)
+        if (scheduledDate.Date < EarliestAcceptableDate)
             throw new ArgumentException("No se puede agendar un turno en una fecha pasada.");
 
         var appointment = new Appointment(
@@ -121,6 +121,13 @@ public class Appointment : AggregateRoot
         return appointment;
     }
 
+    /// <summary>
+    /// Fecha más antigua que el dominio acepta. Es una salvaguarda gruesa contra fechas claramente
+    /// pasadas que tolera la diferencia de zona horaria del servidor (un día). La regla fina (fecha y
+    /// hora contra el reloj de la zona del centro) la aplica la capa de aplicación al reservar.
+    /// </summary>
+    private static DateTime EarliestAcceptableDate => DateTime.UtcNow.Date.AddDays(-1);
+
     public void SetPatientContact(string? phoneNumber, string? email)
     {
         PatientPhoneNumber = phoneNumber;
@@ -129,8 +136,9 @@ public class Appointment : AggregateRoot
 
     public void Confirm()
     {
-        if (Status != AppointmentStatus.Scheduled)
-            throw new InvalidOperationException("Solo se pueden confirmar turnos en estado Agendado.");
+        // Un turno reprogramado vuelve a necesitar confirmación del paciente.
+        if (Status != AppointmentStatus.Scheduled && Status != AppointmentStatus.Rescheduled)
+            throw new InvalidOperationException("Solo se pueden confirmar turnos en estado Agendado o Reprogramado.");
 
         Status = AppointmentStatus.Confirmed;
         ConfirmedAt = DateTime.UtcNow;
@@ -152,10 +160,11 @@ public class Appointment : AggregateRoot
 
     public void Reschedule(DateTime newDate, TimeOnly newStartTime)
     {
-        if (Status == AppointmentStatus.Completed || Status == AppointmentStatus.InProgress)
-            throw new InvalidOperationException("No se puede reprogramar un turno completado o en progreso.");
+        if (Status is AppointmentStatus.Completed or AppointmentStatus.InProgress
+            or AppointmentStatus.Cancelled or AppointmentStatus.NoShow)
+            throw new InvalidOperationException("No se puede reprogramar un turno completado, en progreso, cancelado o ausente.");
 
-        if (newDate.Date < DateTime.Today)
+        if (newDate.Date < EarliestAcceptableDate)
             throw new ArgumentException("No se puede reprogramar a una fecha pasada.");
 
         var oldDate = ScheduledDate;
@@ -172,8 +181,8 @@ public class Appointment : AggregateRoot
 
     public void StartAttention()
     {
-        if (Status != AppointmentStatus.Confirmed && Status != AppointmentStatus.Scheduled)
-            throw new InvalidOperationException("Solo se puede iniciar la atención de turnos confirmados o agendados.");
+        if (Status is not (AppointmentStatus.Confirmed or AppointmentStatus.Scheduled or AppointmentStatus.Rescheduled))
+            throw new InvalidOperationException("Solo se puede iniciar la atención de turnos confirmados, agendados o reprogramados.");
 
         Status = AppointmentStatus.InProgress;
     }

@@ -45,6 +45,18 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     migrationScope.ServiceProvider.GetRequiredService<IdentityDbContext>().Database.Migrate();
 }
 
+// Cuentas de demostración con rol de personal (administrador y trabajador de salud). Solo demo/desarrollo:
+// Seed:DemoData=true, y la contraseña llega por Seed:DemoUsersPassword (nunca está en el código).
+if (app.Configuration.GetValue<bool>("Seed:DemoData"))
+{
+    using var seedScope = app.Services.CreateScope();
+    var created = await DemoUsersSeeder.SeedAsync(
+        seedScope.ServiceProvider.GetRequiredService<IdentityDbContext>(),
+        seedScope.ServiceProvider.GetRequiredService<Identity.Application.Interfaces.IPasswordHasher>(),
+        app.Configuration["Seed:DemoUsersPassword"]);
+    Log.Information("Usuarios de demostración: {Created} creados", created);
+}
+
 // Pipeline de middleware
 if (app.Environment.IsDevelopment())
 {

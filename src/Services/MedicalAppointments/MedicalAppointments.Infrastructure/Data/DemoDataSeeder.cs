@@ -1,5 +1,6 @@
 using MedicalAppointments.Domain.Entities;
 using MedicalAppointments.Domain.Enums;
+using MedicalAppointments.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 
 namespace MedicalAppointments.Infrastructure.Data;
@@ -20,45 +21,113 @@ public static class DemoData
 }
 
 /// <summary>
-/// Carga centros de salud y médicos de demostración para poder reservar turnos sin una API de
-/// administración. Es idempotente: si ya hay centros de salud, no hace nada. Solo es para entornos
-/// de demostración y desarrollo; se activa con <c>Seed:DemoData=true</c>.
+/// Carga centros de salud, médicos y horarios de demostración para poder reservar turnos sin crear el
+/// catálogo a mano. Es idempotente entidad por entidad (cada una se identifica por su Id fijo): solo
+/// agrega lo que falta y no toca lo que ya existe. Solo es para entornos de demostración y desarrollo;
+/// se activa con <c>Seed:DemoData=true</c>.
 /// </summary>
 public static class DemoDataSeeder
 {
-    /// <summary>Devuelve <c>true</c> si cargó los datos y <c>false</c> si ya había datos.</summary>
+    private static readonly DayOfWeek[] Weekdays =
+    {
+        DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday
+    };
+
+    private sealed record ScheduleSpec(Guid HealthCenterId, DayOfWeek[] Days, TimeOnly Start, TimeOnly End);
+
+    /// <summary>Devuelve <c>true</c> si agregó algo y <c>false</c> si todo ya existía.</summary>
     public static async Task<bool> SeedAsync(MedicalAppointmentsDbContext db, CancellationToken cancellationToken = default)
     {
-        if (await db.HealthCenters.AnyAsync(cancellationToken))
+        var changed = false;
+
+        changed |= await EnsureHealthCenterAsync(db, DemoData.HealthCenterNorteId,
+            "Centro de Salud Norte", "CSN-001", "Av. Sabattini 1200",
+            new[] { MedicalSpecialty.GeneralMedicine, MedicalSpecialty.Pediatrics, MedicalSpecialty.Cardiology }, cancellationToken);
+
+        changed |= await EnsureHealthCenterAsync(db, DemoData.HealthCenterSurId,
+            "Hospital Municipal Sur", "HMS-001", "Calle Corrientes 450",
+            new[] { MedicalSpecialty.GeneralMedicine, MedicalSpecialty.Dermatology }, cancellationToken);
+
+        changed |= await EnsureDoctorAsync(db, DemoData.DoctorGeneralId, "Ana", "García", "MP-1001",
+            MedicalSpecialty.GeneralMedicine, 30, new[]
+            {
+                new ScheduleSpec(DemoData.HealthCenterNorteId, Weekdays, new TimeOnly(8, 0), new TimeOnly(12, 0)),
+                new ScheduleSpec(DemoData.HealthCenterSurId, new[] { DayOfWeek.Monday, DayOfWeek.Wednesday }, new TimeOnly(14, 0), new TimeOnly(18, 0))
+            }, cancellationToken);
+
+        changed |= await EnsureDoctorAsync(db, DemoData.DoctorPediatricsId, "Luis", "Fernández", "MP-1002",
+            MedicalSpecialty.Pediatrics, 20, new[]
+            {
+                new ScheduleSpec(DemoData.HealthCenterNorteId, Weekdays, new TimeOnly(14, 0), new TimeOnly(18, 0))
+            }, cancellationToken);
+
+        changed |= await EnsureDoctorAsync(db, DemoData.DoctorCardiologyId, "Marta", "Ruiz", "MP-1003",
+            MedicalSpecialty.Cardiology, 30, new[]
+            {
+                new ScheduleSpec(DemoData.HealthCenterNorteId, new[] { DayOfWeek.Tuesday, DayOfWeek.Thursday }, new TimeOnly(8, 0), new TimeOnly(13, 0))
+            }, cancellationToken);
+
+        changed |= await EnsureDoctorAsync(db, DemoData.DoctorDermatologyId, "Pablo", "Sosa", "MP-1004",
+            MedicalSpecialty.Dermatology, 30, new[]
+            {
+                new ScheduleSpec(DemoData.HealthCenterSurId, Weekdays, new TimeOnly(9, 0), new TimeOnly(13, 0))
+            }, cancellationToken);
+
+        if (changed)
+            await db.SaveChangesAsync(cancellationToken);
+
+        return changed;
+    }
+
+    private static async Task<bool> EnsureHealthCenterAsync(
+        MedicalAppointmentsDbContext db, Guid id, string name, string code, string address,
+        MedicalSpecialty[] specialties, CancellationToken cancellationToken)
+    {
+        if (await db.HealthCenters.AnyAsync(c => c.Id == id, cancellationToken))
             return false;
 
-        var norte = HealthCenter.Create(
-            "Centro de Salud Norte", "CSN-001", "Av. Sabattini 1200", "Córdoba", "Córdoba", DemoData.HealthCenterNorteId);
-        norte.AddSpecialty(MedicalSpecialty.GeneralMedicine);
-        norte.AddSpecialty(MedicalSpecialty.Pediatrics);
-        norte.AddSpecialty(MedicalSpecialty.Cardiology);
+        var center = HealthCenter.Create(name, code, address, "Córdoba", "Córdoba", id);
+        foreach (var specialty in specialties)
+            center.AddSpecialty(specialty);
 
-        var sur = HealthCenter.Create(
-            "Hospital Municipal Sur", "HMS-001", "Calle Corrientes 450", "Córdoba", "Córdoba", DemoData.HealthCenterSurId);
-        sur.AddSpecialty(MedicalSpecialty.GeneralMedicine);
-        sur.AddSpecialty(MedicalSpecialty.Dermatology);
-
-        var general = Doctor.Create("Ana", "García", "MP-1001", MedicalSpecialty.GeneralMedicine, DemoData.DoctorGeneralId);
-        general.AssignToHealthCenter(norte.Id);
-        general.AssignToHealthCenter(sur.Id);
-
-        var pediatrics = Doctor.Create("Luis", "Fernández", "MP-1002", MedicalSpecialty.Pediatrics, DemoData.DoctorPediatricsId);
-        pediatrics.AssignToHealthCenter(norte.Id);
-
-        var cardiology = Doctor.Create("Marta", "Ruiz", "MP-1003", MedicalSpecialty.Cardiology, DemoData.DoctorCardiologyId);
-        cardiology.AssignToHealthCenter(norte.Id);
-
-        var dermatology = Doctor.Create("Pablo", "Sosa", "MP-1004", MedicalSpecialty.Dermatology, DemoData.DoctorDermatologyId);
-        dermatology.AssignToHealthCenter(sur.Id);
-
-        db.HealthCenters.AddRange(norte, sur);
-        db.Doctors.AddRange(general, pediatrics, cardiology, dermatology);
-        await db.SaveChangesAsync(cancellationToken);
+        db.HealthCenters.Add(center);
         return true;
+    }
+
+    private static async Task<bool> EnsureDoctorAsync(
+        MedicalAppointmentsDbContext db, Guid id, string firstName, string lastName, string license,
+        MedicalSpecialty specialty, int appointmentMinutes, ScheduleSpec[] schedules, CancellationToken cancellationToken)
+    {
+        var doctor = await db.Doctors.Include(d => d.Schedules).FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
+        var changed = false;
+
+        if (doctor is null)
+        {
+            doctor = Doctor.Create(firstName, lastName, license, specialty, id);
+            doctor.SetDefaultAppointmentDuration(appointmentMinutes);
+            db.Doctors.Add(doctor);
+            changed = true;
+        }
+
+        foreach (var spec in schedules)
+        {
+            if (!doctor.WorksAt(spec.HealthCenterId))
+            {
+                doctor.AssignToHealthCenter(spec.HealthCenterId);
+                changed = true;
+            }
+
+            foreach (var day in spec.Days)
+            {
+                var exists = doctor.Schedules.Any(s => s.HealthCenterId == spec.HealthCenterId && s.DayOfWeek == day);
+                if (exists)
+                    continue;
+
+                doctor.AddSchedule(new DoctorSchedule(doctor.Id, spec.HealthCenterId, day, TimeSlot.Create(spec.Start, spec.End)));
+                changed = true;
+            }
+        }
+
+        return changed;
     }
 }

@@ -46,7 +46,7 @@ public class AppointmentTests
     public void Create_WithPastDate_ShouldThrowException()
     {
         // Arrange
-        var pastDate = DateTime.Today.AddDays(-1);
+        var pastDate = DateTime.Today.AddDays(-3); // el dominio solo rechaza fechas claramente pasadas; la hora exacta la valida la aplicación
 
         // Act
         var act = () => Appointment.Create(
@@ -147,13 +147,57 @@ public class AppointmentTests
     {
         // Arrange
         var appointment = CreateValidAppointment();
-        var pastDate = DateTime.Today.AddDays(-1);
+        var pastDate = DateTime.Today.AddDays(-3); // el dominio solo rechaza fechas claramente pasadas; la hora exacta la valida la aplicación
 
         // Act
         var act = () => appointment.Reschedule(pastDate, new TimeOnly(10, 0));
 
         // Assert
         act.Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void Reschedule_WhenCancelled_ShouldThrowException()
+    {
+        var appointment = CreateValidAppointment();
+        appointment.Cancel("motivo");
+
+        var act = () => appointment.Reschedule(DateTime.Today.AddDays(5), new TimeOnly(14, 0));
+
+        act.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void Reschedule_WhenNoShow_ShouldThrowException()
+    {
+        var appointment = CreateValidAppointment();
+        appointment.MarkAsNoShow();
+
+        var act = () => appointment.Reschedule(DateTime.Today.AddDays(5), new TimeOnly(14, 0));
+
+        act.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void Confirm_WhenRescheduled_ShouldConfirm()
+    {
+        var appointment = CreateValidAppointment();
+        appointment.Reschedule(DateTime.Today.AddDays(5), new TimeOnly(14, 0));
+
+        appointment.Confirm();
+
+        appointment.Status.Should().Be(AppointmentStatus.Confirmed);
+    }
+
+    [Fact]
+    public void StartAttention_WhenRescheduled_ShouldSetInProgress()
+    {
+        var appointment = CreateValidAppointment();
+        appointment.Reschedule(DateTime.Today.AddDays(5), new TimeOnly(14, 0));
+
+        appointment.StartAttention();
+
+        appointment.Status.Should().Be(AppointmentStatus.InProgress);
     }
 
     [Fact]

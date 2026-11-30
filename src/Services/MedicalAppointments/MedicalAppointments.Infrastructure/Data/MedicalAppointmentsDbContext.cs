@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using MedicalAppointments.Domain.Entities;
+using MedicalAppointments.Domain.Enums;
 
 namespace MedicalAppointments.Infrastructure.Data;
 
@@ -17,6 +19,16 @@ public class MedicalAppointmentsDbContext : DbContext
     public DbSet<Doctor> Doctors => Set<Doctor>();
     public DbSet<DoctorSchedule> DoctorSchedules => Set<DoctorSchedule>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
+
+    /// <summary>
+    /// Compara las listas por contenido. Sin esto EF las compara por referencia y no detecta que se agregó o
+    /// quitó un elemento de una lista ya cargada: el cambio no se guardaría (los repositorios no llaman a
+    /// Update() sobre entidades ya rastreadas).
+    /// </summary>
+    private static ValueComparer<List<T>> ListComparer<T>() => new(
+        (left, right) => ReferenceEquals(left, right) || (left != null && right != null && left.SequenceEqual(right)),
+        list => list.Aggregate(0, (hash, item) => HashCode.Combine(hash, item)),
+        list => list.ToList());
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -42,7 +54,8 @@ public class MedicalAppointmentsDbContext : DbContext
                 loc.Property(l => l.Longitude).HasColumnName("Longitude");
             });
             
-            entity.Property("_specialties").HasColumnName("Specialties").HasColumnType("jsonb");
+            entity.Property("_specialties").HasColumnName("Specialties").HasColumnType("jsonb")
+                .Metadata.SetValueComparer(ListComparer<MedicalSpecialty>());
             entity.HasQueryFilter(e => !e.IsDeleted);
         });
 
@@ -58,8 +71,10 @@ public class MedicalAppointmentsDbContext : DbContext
             entity.Property(e => e.Email).HasMaxLength(256);
             entity.Property(e => e.PhoneNumber).HasMaxLength(50);
             
-            entity.Property("_secondarySpecialties").HasColumnName("SecondarySpecialties").HasColumnType("jsonb");
-            entity.Property("_healthCenterIds").HasColumnName("HealthCenterIds").HasColumnType("jsonb");
+            entity.Property("_secondarySpecialties").HasColumnName("SecondarySpecialties").HasColumnType("jsonb")
+                .Metadata.SetValueComparer(ListComparer<MedicalSpecialty>());
+            entity.Property("_healthCenterIds").HasColumnName("HealthCenterIds").HasColumnType("jsonb")
+                .Metadata.SetValueComparer(ListComparer<Guid>());
             
             entity.HasMany(e => e.Schedules).WithOne().HasForeignKey(s => s.DoctorId);
             entity.HasQueryFilter(e => !e.IsDeleted);
@@ -70,6 +85,10 @@ public class MedicalAppointmentsDbContext : DbContext
         {
             entity.ToTable("DoctorSchedules");
             entity.HasKey(e => e.Id);
+
+            // El Id lo asigna el dominio (Guid.NewGuid()): sin esto EF cree que un horario nuevo ya
+            // existe y emite un UPDATE en lugar de un INSERT.
+            entity.Property(e => e.Id).ValueGeneratedNever();
             
             entity.OwnsOne(e => e.TimeSlot, ts =>
             {

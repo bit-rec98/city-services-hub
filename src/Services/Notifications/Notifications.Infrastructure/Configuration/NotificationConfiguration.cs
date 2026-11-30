@@ -102,6 +102,13 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
         // Indexes
         builder.HasIndex(n => n.UserId).HasDatabaseName("ix_notifications_user_id");
         builder.HasIndex(n => new { n.ReferenceType, n.ReferenceId }).HasDatabaseName("ix_notifications_reference");
+
+        // Un evento de integración genera como máximo una notificación (idempotencia a prueba de carreras).
+        builder.Property(n => n.SourceEventId).HasColumnName("source_event_id");
+        builder.HasIndex(n => n.SourceEventId)
+            .IsUnique()
+            .HasFilter("source_event_id IS NOT NULL")
+            .HasDatabaseName("ux_notifications_source_event_id");
         builder.HasIndex(n => new { n.UserId, n.Status }).HasDatabaseName("ix_notifications_user_status");
         builder.HasIndex(n => n.Status).HasDatabaseName("ix_notifications_status");
         builder.HasIndex(n => n.ScheduledFor).HasDatabaseName("ix_notifications_scheduled_for");

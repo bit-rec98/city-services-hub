@@ -37,5 +37,24 @@ public interface IAppointmentRepository : IRepository<Appointment>
     Task<IEnumerable<Appointment>> GetUpcomingByPatientAsync(Guid patientId, CancellationToken cancellationToken = default);
     Task<IEnumerable<Appointment>> GetPendingRemindersAsync(DateTime reminderDate, CancellationToken cancellationToken = default);
     Task<bool> HasConflictAsync(Guid doctorId, DateTime date, TimeOnly startTime, TimeOnly endTime, Guid? excludeAppointmentId = null, CancellationToken cancellationToken = default);
+    Task<bool> HasPatientConflictAsync(Guid patientId, DateTime date, TimeOnly startTime, TimeOnly endTime, Guid? excludeAppointmentId = null, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Indica si el médico tiene turnos pendientes (no cancelados, completados ni ausentes) desde
+    /// <paramref name="fromDate"/>, opcionalmente en un centro de salud y en un día de la semana.
+    /// </summary>
+    Task<bool> HasUpcomingAsync(Guid doctorId, Guid? healthCenterId, DayOfWeek? dayOfWeek, DateTime fromDate, CancellationToken cancellationToken = default);
+
+    Task<(IReadOnlyList<Appointment> Items, int TotalCount)> SearchAsync(
+        AppointmentSearchCriteria criteria, int page, int pageSize, CancellationToken cancellationToken = default);
+
     Task<IEnumerable<Appointment>> GetByDateRangeAsync(DateTime startDate, DateTime endDate, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Filtros para buscar turnos; los que son nulos no se aplican.</summary>
+public sealed record AppointmentSearchCriteria(
+    DateTime? From = null,
+    DateTime? To = null,
+    Guid? DoctorId = null,
+    Guid? HealthCenterId = null,
+    Guid? PatientId = null,
+    AppointmentStatus? Status = null);
