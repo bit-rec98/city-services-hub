@@ -7,40 +7,44 @@ Resumen verificable del estado del proyecto. Cada afirmación se contrastó con 
 | Comprobación | Resultado |
 |---|---|
 | `dotnet build CityServicesHub.sln` | Correcto (con advertencias de dependencias vulnerables, ver más abajo) |
-| `dotnet test CityServicesHub.sln` | Correcto: pruebas unitarias (Identity, Medical Appointments, Notifications y Security) y de integración (Identity y Medical Appointments, con PostgreSQL en Docker) |
+| `dotnet test CityServicesHub.sln` | Correcto: pruebas unitarias (Identity, Medical Appointments, Notifications, Security y EventBus) y de integración (Identity, Medical Appointments, Notifications y EventBus, con PostgreSQL y Redis en Docker) |
 | `npm run lint` y `npm run build` en `src/WebApp` | Correcto |
 | `docker compose config` con un `.env` completo / sin `.env` | Valida / falla indicando la variable faltante |
 | Script `scripts/init-databases.sh` en un contenedor `postgres:17-alpine` | Crea un rol y una base por servicio; cada rol solo puede conectarse a su base |
 | Arranque de cada servicio sin `JwtSettings__SecretKey` | Falla al iniciar |
-| Appointments API sobre PostgreSQL real (migraciones al arrancar, rol de mínimo privilegio, JWT firmados con la clave de prueba) | 21 pruebas de integración automatizadas: 401 sin token o con firma alterada, validación 400, paciente tomado del token, 404/403 sobre turnos ajenos, acceso de administrador, 409 por horario ocupado, confirmar y cancelar, `patient/me`, listado público de centros |
+| Appointments API sobre PostgreSQL y Redis reales (migraciones al arrancar, rol de mínimo privilegio, JWT firmados con la clave de prueba) | 24 pruebas de integración automatizadas: 401 sin token o con firma alterada, validación 400, paciente tomado del token, 404/403 sobre turnos ajenos, acceso de administrador, 409 por horario ocupado, confirmar y cancelar, `patient/me`, listado público de centros, y los eventos publicados en Redis (crear, confirmar y cancelar; nada al rechazar) |
 | Identity API sobre PostgreSQL real (Redis reemplazado por caché en memoria) | 17 pruebas de integración automatizadas: registro (todos los tipos de documento, duplicados 409, contraseña débil), login con tokens y refresh token persistido, respuesta idéntica para contraseña errónea y email inexistente, bloqueo tras 5 intentos, `GET /auth/me`, restricción de `GET /auth/{id}` a administradores, 2FA (se pide el código y nunca se acepta). Con el bug del refresh token reintroducido, 3 de ellas fallan |
 | Migraciones | Las tres se aplican en una base vacía; el gateway usa el destino sobrescrito por variable de entorno |
+| Bus de eventos (Redis Streams) | 10 pruebas unitarias y 7 de integración con un Redis real: entrega con todos los datos y confirmación, historial para un grupo nuevo, reintentos tras fallos del manejador, stream de fallidos tras el máximo de intentos, un ejemplar por grupo, eventos sin manejador, orden. Sin el `XACK`, 2 de las 7 de integración fallan |
+| Notifications con su consumidor | 6 pruebas de integración: un evento en Redis se convierte en notificación visible por HTTP, la entrega duplicada no crea otra, ciclo de vida completo (3), aislamiento por paciente |
+| Flujo completo manual (Appointments + Notifications reales, PostgreSQL, Redis con contraseña) | Crear, confirmar y cancelar un turno produce 3 notificaciones, sin pendientes ni fallidos. Con Redis detenido la reserva responde 201 en 2 a 3 s y el error se registra; al volver Redis, el consumidor se recupera solo y entrega los eventos nuevos (el publicado durante la caída se pierde). Esta comprobación no está automatizada |
 
-**No verificado:** `docker compose up` completo (no se construyeron las imágenes), el comportamiento con un Redis real (el registro y los códigos de verificación), Notifications en ejecución, y el flujo de extremo a extremo entre frontend, gateway y servicios. Las pruebas de integración se ejecutaron localmente con `postgres:17-alpine`; el compose y la configuración por defecto usan `postgres:15-alpine`, y su ejecución en CI aún no se ha observado.
+**No verificado:** `docker compose up` completo (no se construyeron las imágenes, incluida la nueva de Notifications), el registro de usuarios de Identity con un Redis real (sus pruebas lo reemplazan por una caché en memoria), y el flujo de extremo a extremo entre frontend, gateway y servicios. Las pruebas de integración se ejecutaron localmente con `postgres:17-alpine` y `redis:7-alpine`; los valores por defecto de las pruebas y del compose usan `postgres:15-alpine`, y su ejecución en CI aún no se ha observado.
 
 ## Estado por componente
 
 | Componente | Estado | Detalle |
 |---|---|---|
 | Identity API | Parcial | Registro, login, `GET /auth/me` y `GET /auth/{id}` (administradores). Sin refresco de tokens, logout, recuperación de contraseña ni verificación de 2FA. |
-| Medical Appointments API | Parcial | Crear, consultar, listar por paciente, confirmar y cancelar turnos; listar centros de salud. Sin reprogramar, completar, médicos ni horarios disponibles por API. |
-| Notifications API | Parcial | Listar, contar no leídas y marcar como leídas. Los senders de email, SMS y push son stubs. No está en `docker-compose.yml`. |
-| API Gateway (YARP) | Parcial | Rutas y rate limiting configurados; destinos en `localhost`. |
+| Medical Appointments API | Parcial | Crear, consultar, listar por paciente, confirmar y cancelar turnos (publican eventos); listar centros de salud. Sin reprogramar, completar, médicos ni horarios disponibles por API. |
+| Notifications API | Parcial | Listar, contar no leídas y marcar como leídas; crea notificaciones in-app al consumir los eventos de turnos. Los senders de email, SMS y push son stubs. Está en `docker-compose.yml` (imagen sin construir). |
+| API Gateway (YARP) | Parcial | Rutas y rate limiting configurados; destinos en `localhost` (el compose los sobrescribe con los nombres de servicio). |
+| Bus de eventos | Implementado | Redis Streams: Appointments publica, Notifications consume ([docs/EVENTS.md](docs/EVENTS.md)). Un productor y un consumidor. |
 | Frontend | Parcial | Login, registro, panel y turnos; ver incompatibilidades abajo. |
 | Legislative, HR, Tax, Document Management, Citizen Portal | Planificado | No existe código. |
 
 ## Limitaciones conocidas
 
-**Bloqueantes para ejecutar el sistema completo**
+**Para ejecutar el sistema completo**
 
-- El compose no incluye Notifications (no tiene Dockerfile), y el gateway enruta `/api/v1/notifications` a `localhost:5003`, que dentro de Docker no es ese servicio.
+- `docker compose up` no se ha ejecutado en esta versión: las imágenes (incluida la de Notifications, nueva) no se construyeron.
 
 **Seguridad**
 
 - 2FA no está implementado: no hay verificación de códigos ni flujo para habilitarlo. Por seguridad, `LoginCommandHandler` rechaza siempre el login de un usuario con 2FA habilitado (no acepta ningún código).
 - El frontend guarda `accessToken` y `refreshToken` en `localStorage` (expuestos ante XSS).
 - El rate limiting del gateway usa el encabezado `X-Real-IP` enviado por el cliente.
-- Dependencias con avisos de seguridad: AutoMapper 12.0.1 (3 avisos de severidad alta) y 6 vulnerabilidades en `npm audit`.
+- Dependencias: `npm audit` y los avisos de NuGet están en 0 en este momento (se eliminó AutoMapper, sin uso, y se actualizó el lockfile). No hay escaneo automático en CI, así que pueden volver a aparecer.
 - `GET /api/v1/healthcenters` es público (datos de referencia).
 - Los tokens se firman con HS256 y una clave compartida por todos los servicios.
 
@@ -51,19 +55,23 @@ Resumen verificable del estado del proyecto. Cada afirmación se contrastó con 
 
 **Eventos**
 
-- `RedisEventBus` no está registrado en la inyección de dependencias y ningún flujo activo publica eventos; los eventos de dominio se acumulan en las entidades pero no se despachan.
+- **Sin outbox:** si el proceso muere entre guardar un turno y publicar su evento, o Redis no responde en ese instante, el evento se pierde (queda en el log). Con Redis caído, cada operación que publica tarda 2 a 3 s más.
+- Los eventos que fallan repetidamente van al stream `events:appointments:dead`; no se reprocesan solos.
+- La deduplicación de Notifications es una consulta previa, sin restricción única en la base: con varias instancias del consumidor procesando el mismo mensaje a la vez podría duplicarse una notificación.
+- Los eventos de dominio de los agregados siguen sin despacharse (lo que se publica son eventos de integración explícitos). Identity no publica eventos.
+- Redis guarda los eventos con `appendonly`, pero una caída puede perder los últimos segundos de escritura.
 
 **Código duplicado o sin uso**
 
 - `src/ApiGateway/ApiGateway/` es una copia con Ocelot fuera de la solución; la que se ejecuta es `src/ApiGateway/` (YARP).
-- `src/Shared/` duplica tipos de `BuildingBlocks` y no forma parte de la solución.
-- En Medical Appointments hay archivos duplicados excluidos de la compilación (`Commands/CreateAppointment`, `Commands/CancelAppointment`, `Queries/GetAppointment`, `Queries/GetAllAppointments`, `DTOs/AppointmentDto.cs`), dos `DbContext` y dos Dockerfiles.
+- `src/Shared/Common` duplica tipos de `BuildingBlocks/Common`, solo lo usa el repositorio genérico de Medical Appointments y no forma parte de la solución.
+- Medical Appointments tiene dos `DbContext` (uno sin uso) y dos Dockerfiles (el de `Services/MedicalAppointments/` es una copia sin uso).
 - `scripts/init-databases.sql` no se usa: el compose monta `init-databases.sh`.
 
 **Otras**
 
 - `TreatWarningsAsErrors` está desactivado; el lint y la comprobación de formato en CI no bloquean el pipeline (`continue-on-error`).
-- No hay pruebas automatizadas del frontend, ni de integración para Notifications ni para el gateway.
+- No hay pruebas automatizadas del frontend ni del gateway.
 - `AuthResponseDto.ExpiresAt` está fijado a una hora, aunque la expiración del token se configura con `JwtSettings:ExpirationMinutes`.
 
 ## Documentación relacionada
@@ -71,4 +79,6 @@ Resumen verificable del estado del proyecto. Cada afirmación se contrastó con 
 - [README](README.md)
 - [Arquitectura](docs/ARCHITECTURE.md)
 - [API](docs/API.md)
+- [Eventos entre servicios](docs/EVENTS.md)
+- [Decisiones de arquitectura (ADR)](docs/architecture/decisions/)
 - [Guía de desarrollo](docs/DEVELOPMENT.md)

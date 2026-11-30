@@ -17,9 +17,11 @@ flowchart LR
     NO --> PG
     ID --> RD[(Redis)]
     MA --> RD
+    MA -- eventos --> RD
+    RD -- eventos --> NO
 ```
 
-Cada servicio usa su propia base de datos (`identity_db`, `medical_appointments_db`, `notifications_db`) y su propio rol de PostgreSQL con permisos solo sobre esa base. Redis se usa como caché distribuida en Identity y Medical Appointments (por ejemplo, para códigos de verificación).
+Cada servicio usa su propia base de datos (`identity_db`, `medical_appointments_db`, `notifications_db`) y su propio rol de PostgreSQL con permisos solo sobre esa base. Redis se usa como caché distribuida (Identity y Medical Appointments, por ejemplo para códigos de verificación) y como bus de eventos entre servicios (Redis Streams; ver [Eventos](EVENTS.md)).
 
 ## Componentes
 
@@ -28,7 +30,7 @@ Cada servicio usa su propia base de datos (`identity_db`, `medical_appointments_
 | API Gateway | `src/ApiGateway` | Enrutamiento (YARP), rate limiting por IP, CORS. Registra la validación de JWT, pero no exige autenticación en ninguna ruta: cada servicio valida el token | Implementado; destinos en `localhost` salvo en Docker Compose, que usa los nombres de servicio |
 | Identity | `src/Services/Identity` | Registro, login, emisión de JWT, usuarios y roles | Parcial |
 | Medical Appointments | `src/Services/MedicalAppointments` | Turnos médicos y centros de salud | Parcial |
-| Notifications | `src/Services/Notifications` | Notificaciones por usuario y despacho por canal | Parcial; senders externos son stubs |
+| Notifications | `src/Services/Notifications` | Notificaciones por usuario y despacho por canal; consume los eventos de turnos | Parcial; senders externos son stubs |
 | Frontend | `src/WebApp` | Interfaz de usuario | Parcial |
 | BuildingBlocks | `src/BuildingBlocks` | Código compartido: `Common`, `EventBus`, `Logging`, `Security` | Implementado |
 
@@ -52,9 +54,9 @@ Dependencias: `API → Application → Domain` e `Infrastructure → Application
 | `Common` | `Result`/`Error`, abstracciones CQRS, entidades base, `ICurrentUserService` |
 | `Logging` | Configuración de Serilog y logging de peticiones |
 | `Security` | `AddCityServicesJwtAuthentication`, `AddCityServicesCors`, `HttpContextCurrentUserService` (con `Security.Tests`) |
-| `EventBus` | Abstracciones de bus de eventos y manejador de suscripciones (sin uso activo) |
+| `EventBus` | Bus de eventos sobre Redis Streams: publicación, consumidor en segundo plano, registro de manejadores y contratos de los eventos de turnos ([EVENTS.md](EVENTS.md)) |
 
-`src/Shared/` contiene tipos equivalentes a los de `BuildingBlocks`, no forma parte de la solución y está pendiente de consolidarse.
+`src/Shared/Common` contiene tipos equivalentes a los de `BuildingBlocks/Common`; solo los usa el repositorio genérico de Medical Appointments, no forma parte de la solución y está pendiente de consolidarse.
 
 ## Seguridad
 
@@ -70,16 +72,16 @@ Dependencias: `API → Application → Domain` e `Infrastructure → Application
 
 ### Limitaciones de seguridad conocidas
 
-2FA no está implementado (el login con 2FA habilitado se rechaza), el frontend guarda tokens en `localStorage`, el rate limiting confía en `X-Real-IP` del cliente y hay dependencias con avisos de seguridad. Detalle y prioridad en [SUMMARY.md](../SUMMARY.md).
+2FA no está implementado (el login con 2FA habilitado se rechaza), el frontend guarda tokens en `localStorage`, el rate limiting confía en `X-Real-IP` del cliente y los eventos pueden perderse si Redis falla justo al publicar (sin outbox). Detalle y prioridad en [SUMMARY.md](../SUMMARY.md).
 
 ## Comunicación
 
 - **Síncrona:** HTTP/REST entre el frontend y el gateway, y del gateway a los servicios.
-- **Asíncrona:** no operativa. Existe una implementación `RedisEventBus` (publicación por canales de Redis) y los agregados generan eventos de dominio, pero el bus no está registrado en la inyección de dependencias y ningún flujo activo publica ni consume eventos.
+- **Asíncrona:** eventos de integración sobre **Redis Streams** ([ADR-002](architecture/decisions/ADR-002-event-bus.md)). Medical Appointments publica `AppointmentCreated`, `AppointmentConfirmed` y `AppointmentCancelled` en el stream `events:appointments`; Notifications los consume con su propio grupo, crea notificaciones in-app y reintenta o envía a un stream de fallidos si algo falla. Entrega al menos una vez, publicación de mejor esfuerzo (sin outbox). Detalle y operación en [docs/EVENTS.md](EVENTS.md).
 
 ## Despliegue
 
-`docker-compose.yml` define PostgreSQL, Redis, RabbitMQ, el gateway, Identity, Medical Appointments y el frontend (Nginx). RabbitMQ no tiene uso en el código. Notifications no está incluido. No hay entornos de staging ni producción definidos. CI en `.github/workflows/ci.yml`: compilación y pruebas del backend, lint y build del frontend, y build de imágenes Docker en push a `main`.
+`docker-compose.yml` define PostgreSQL, Redis (con contraseña y `appendonly`), el gateway, Identity, Medical Appointments, Notifications y el frontend (Nginx). No hay entornos de staging ni producción definidos. CI en `.github/workflows/ci.yml`: compilación, pruebas unitarias y de integración (con PostgreSQL y Redis en Docker) del backend, lint y build del frontend, y build de imágenes Docker en push a `main`.
 
 ## Decisiones
 
@@ -88,7 +90,7 @@ Las decisiones de arquitectura se registran como ADR en [`docs/architecture/deci
 | ADR | Tema | Estado |
 |---|---|---|
 | [ADR-001](architecture/decisions/ADR-001-jwt-signing-and-validation.md) | Firma y validación de JWT (HS256, clave compartida, helper común) | Aceptada |
-| [ADR-002](architecture/decisions/ADR-002-event-bus.md) | Tecnología del bus de eventos (Redis Pub/Sub, RabbitMQ, Redis Streams o diferirlo) | **Propuesta, sin decidir** |
+| [ADR-002](architecture/decisions/ADR-002-event-bus.md) | Bus de eventos: Redis Streams (sin RabbitMQ), entrega al menos una vez, sin outbox | Aceptada |
 
 Sigue sin decisión ni ADR la estrategia de refresco y revocación de tokens.
 
