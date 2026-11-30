@@ -157,6 +157,50 @@ public class AppointmentTests
     }
 
     [Fact]
+    public void Reschedule_WhenCancelled_ShouldThrowException()
+    {
+        var appointment = CreateValidAppointment();
+        appointment.Cancel("motivo");
+
+        var act = () => appointment.Reschedule(DateTime.Today.AddDays(5), new TimeOnly(14, 0));
+
+        act.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void Reschedule_WhenNoShow_ShouldThrowException()
+    {
+        var appointment = CreateValidAppointment();
+        appointment.MarkAsNoShow();
+
+        var act = () => appointment.Reschedule(DateTime.Today.AddDays(5), new TimeOnly(14, 0));
+
+        act.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void Confirm_WhenRescheduled_ShouldConfirm()
+    {
+        var appointment = CreateValidAppointment();
+        appointment.Reschedule(DateTime.Today.AddDays(5), new TimeOnly(14, 0));
+
+        appointment.Confirm();
+
+        appointment.Status.Should().Be(AppointmentStatus.Confirmed);
+    }
+
+    [Fact]
+    public void StartAttention_WhenRescheduled_ShouldSetInProgress()
+    {
+        var appointment = CreateValidAppointment();
+        appointment.Reschedule(DateTime.Today.AddDays(5), new TimeOnly(14, 0));
+
+        appointment.StartAttention();
+
+        appointment.Status.Should().Be(AppointmentStatus.InProgress);
+    }
+
+    [Fact]
     public void StartAttention_WhenConfirmed_ShouldSetInProgress()
     {
         // Arrange
