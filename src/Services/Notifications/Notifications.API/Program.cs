@@ -90,3 +90,6 @@ app.MapControllers();
 app.MapHealthChecks("/health");
 
 app.Run();
+
+// Necesario para las pruebas de integración (WebApplicationFactory)
+public partial class Program { }
