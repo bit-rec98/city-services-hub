@@ -101,13 +101,23 @@ La primera vez descarga las imágenes base (SDK de .NET, ASP.NET, Node, Nginx, P
 BASE_URL=http://otro-host:3000 ./scripts/smoke-test.sh
 ```
 
-Requiere `curl` y `jq`. Espera a que arranquen los servicios, y luego: registra un usuario, inicia sesión, comprueba los centros de demostración, reserva un turno, verifica que otro usuario no lo ve, y espera las tres notificaciones (agendado, confirmado, cancelado) que crea Notifications al consumir los eventos. Cada ejecución usa usuarios y horarios nuevos, así que puede repetirse sobre el mismo stack. En CI corre como el job «Compose Smoke Test».
+Requiere `curl`, `jq` y `date` de GNU (Linux). Lee la contraseña de las cuentas de demostración de `DEMO_USERS_PASSWORD` (variable de entorno) o, si no está, del `.env`. Espera a que arranquen los servicios y luego recorre unas 45 comprobaciones:
+
+1. registro y login (con Redis real), médicos y franjas libres de la cardióloga de demostración;
+2. reserva de una franja, las reglas (la misma franja es `409`, las 03:00 son `400`), reprogramación a otra franja;
+3. aislamiento entre ciudadanos y que un ciudadano no accede a la administración (`403`);
+4. el personal de demostración busca turnos, y completar o marcar ausencia **antes de tiempo** es `400`; el personal no administra el catálogo (`403`);
+5. el administrador de demostración crea un centro, un médico y un horario; el paciente ve sus 4 franjas y reserva; un médico desactivado ya no ofrece franjas;
+6. confirmación, cancelación y las 5 notificaciones que Notifications crea al consumir los eventos;
+7. el frontend sirve la SPA.
+
+Cada ejecución usa usuarios, códigos y horarios nuevos, así que puede repetirse sobre el mismo stack (cada pasada consume una franja del martes elegido; con muchas repeticiones seguidas se agotan las 10 franjas de ese día). El gateway limita el login a 5 por minuto: el script hace 4 y, si recibe un `429`, espera y reintenta. En CI corre como el job «Compose Smoke Test».
 
 Si falla, mira los registros del servicio implicado: `docker compose logs --tail=100 <servicio>` (`identity-api`, `appointments-api`, `notifications-api`, `apigateway`, `frontend`, `redis`, `postgres`).
 
 ### Datos de demostración
 
-Con `Seed__DemoData=true` (lo activa el compose) Medical Appointments carga, si no hay ningún centro de salud, estos datos con identificadores fijos. No existe todavía una API para administrar médicos ni centros, así que son lo único reservable. No lo actives en un entorno real.
+Con `Seed__DemoData=true` (lo activa el compose) Medical Appointments carga estos datos con identificadores fijos. Es idempotente por entidad: agrega solo lo que falta (también los horarios, si la base es de una versión anterior) y no toca lo que ya existe. Además de este catálogo se pueden crear más centros, médicos y horarios con la [API de administración](ADMIN.md). No lo actives en un entorno real.
 
 | Centro de salud | Id | Especialidades |
 |---|---|---|
@@ -121,7 +131,18 @@ Con `Seed__DemoData=true` (lo activa el compose) Medical Appointments carga, si 
 | Dr./Dra. Marta Ruiz | `a1b2c3d4-0002-4000-8000-000000000003` | Cardiología | Norte |
 | Dr./Dra. Pablo Sosa | `a1b2c3d4-0002-4000-8000-000000000004` | Dermatología | Sur |
 
+Horarios de atención (franjas = duración del turno del médico):
+
+| Médico | Duración | Horarios |
+|---|---|---|
+| Ana García | 30 min | Norte: lunes a viernes 08:00–12:00. Sur: lunes y miércoles 14:00–18:00 |
+| Luis Fernández | 20 min | Norte: lunes a viernes 14:00–18:00 |
+| Marta Ruiz | 30 min | Norte: martes y jueves 08:00–13:00 |
+| Pablo Sosa | 30 min | Sur: lunes a viernes 09:00–13:00 |
+
 Los valores de `specialty` para reservar son los del enum `MedicalSpecialty`: 0 Medicina general, 1 Pediatría, 2 Cardiología, 3 Dermatología.
+
+**Cuentas de personal.** Con `Seed__DemoData=true` e Identity con `Seed__DemoUsersPassword` (el compose la toma de `DEMO_USERS_PASSWORD` en el `.env`) se crean `admin.demo@example.com` (rol `Administrator`) y `staff.demo@example.com` (rol `HealthWorker`), con esa contraseña. Si la variable está vacía no se crean. La contraseña **no** está en el repositorio: la defines tú en el `.env` (usa una robusta) y nunca la reutilices fuera de una demo.
 
 ## Pruebas
 
@@ -134,12 +155,12 @@ dotnet test CityServicesHub.sln                                    # todas
 | Proyecto | Tipo | Cubre |
 |---|---|---|
 | `Identity.Tests` | Unitarias | Dominio, value objects, validadores y handlers de autenticación (incluido 2FA) |
-| `MedicalAppointments.Tests` | Unitarias | Dominio, validación y autorización por propietario de los handlers de turnos |
+| `MedicalAppointments.Tests` | Unitarias | Dominio (ciclo de vida del turno), reglas de reserva, cálculo de franjas, reloj, validación y autorización de los handlers |
 | `Notifications.Tests` | Unitarias | Dominio de notificaciones y manejadores de los eventos de turnos (contenido, idempotencia, fallos) |
 | `EventBus.Tests` | Unitarias e integración | Bus de eventos: temas, registro de manejadores, publicación (unitarias); entrega, reintentos, stream de fallidos y grupos sobre Redis real (integración) |
 | `Security.Tests` | Unitarias | Contrato de validación JWT, CORS y usuario actual |
-| `Identity.IntegrationTests` | Integración | API real de Identity sobre PostgreSQL y Redis: registro, login, bloqueo de cuenta, tokens, roles, 2FA |
-| `MedicalAppointments.IntegrationTests` | Integración | API real de turnos sobre PostgreSQL y Redis: JWT, validación, propiedad de los turnos, conflictos de horario, eventos publicados y datos de demostración |
+| `Identity.IntegrationTests` | Integración | API real de Identity sobre PostgreSQL y Redis: registro, login, bloqueo de cuenta, tokens, roles (incluidas las cuentas de demostración), 2FA |
+| `MedicalAppointments.IntegrationTests` | Integración | API real de turnos sobre PostgreSQL y Redis: JWT, validación, reglas de reserva, doctores y franjas, propiedad de los turnos, reprogramar/completar/ausencia (con el reloj adelantado), administración del catálogo por rol, búsqueda, eventos publicados y datos de demostración |
 | `Notifications.IntegrationTests` | Integración | API real de Notifications con su consumidor: un evento en Redis termina como notificación visible por HTTP |
 
 Las pruebas de integración levantan la API con `WebApplicationFactory` y un PostgreSQL (y, donde hace falta, un Redis) desechables con [Testcontainers](https://dotnet.testcontainers.org/): se crea un rol y una base propios (mínimo privilegio, como `scripts/init-databases.sh`) y las migraciones se aplican al iniciar. Los tokens se firman con una clave de prueba. Identity también usa un Redis real, porque el registro guarda su código de verificación allí.

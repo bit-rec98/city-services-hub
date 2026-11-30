@@ -9,12 +9,13 @@ Plataforma web para centralizar servicios municipales/provinciales, inspirada en
 **Implementadas (con limitaciones, ver [SUMMARY.md](SUMMARY.md)):**
 
 - Registro e inicio de sesión de usuarios con JWT (Identity).
-- Turnos médicos: crear, consultar, listar por paciente, confirmar y cancelar; el acceso se limita al paciente titular y a administradores (Medical Appointments).
+- Turnos médicos (Medical Appointments): listar médicos y **franjas libres**, reservar, consultar, listar, confirmar, **reprogramar** y cancelar. El servidor aplica las reglas de reserva (horario de atención del médico, franjas, sin superposiciones, a futuro y hasta 90 días) y el acceso se limita al paciente titular y a administradores.
+- **Administración de turnos** (`/api/v1/admin/appointments`): centros de salud, médicos, asignaciones, especialidades y horarios (administradores); búsqueda de turnos, completar atención y marcar ausencias (personal de salud y administradores). Roles y alcance por tema: [docs/ADMIN.md](docs/ADMIN.md).
 - Notificaciones por usuario: listar, contar no leídas, marcar como leídas (Notifications). Se crean solas cuando se agenda, confirma o cancela un turno, mediante eventos por Redis Streams ([docs/EVENTS.md](docs/EVENTS.md)). El envío por canales externos (email, SMS, push) es un stub.
 - API Gateway con YARP: enrutamiento, rate limiting y CORS.
 - Frontend: inicio de sesión, registro, panel y página de turnos. Esta última llama a rutas que la API aún no expone (ver [SUMMARY.md](SUMMARY.md)).
 
-**Planificadas (no existe código):** Legislative, Human Resources, Tax Management, Document Management y Citizen Portal. Recuperación de contraseña, refresco de tokens, verificación de 2FA y reprogramación de turnos tampoco están disponibles por API.
+**Planificadas (no existe código):** Legislative, Human Resources, Tax Management, Document Management y Citizen Portal. Recuperación de contraseña, refresco de tokens, verificación de 2FA y una API para asignar roles a los usuarios tampoco están disponibles. La administración de los demás temas (impuestos, RR. HH., legislativo) y de Identidad está solo propuesta ([docs/ADMIN.md](docs/ADMIN.md)).
 
 ## Stack tecnológico
 
@@ -68,6 +69,7 @@ Los secretos **no** están en el repositorio. Se leen de variables de entorno.
    | `APPOINTMENTS_DB_PASSWORD` | Sí | Contraseña del rol `appointments_user` (dueño de `medical_appointments_db`). |
    | `NOTIFICATIONS_DB_PASSWORD` | Sí | Contraseña del rol `notifications_user` (dueño de `notifications_db`). |
    | `JWT_SECRET_KEY` | Sí | Clave HMAC (HS256) compartida por todos los servicios, de al menos 32 bytes. |
+   | `DEMO_USERS_PASSWORD` | Sí (en el compose) | Contraseña de las cuentas de demostración `admin.demo@example.com` (rol `Administrator`) y `staff.demo@example.com` (`HealthWorker`). Úsala solo en demos; debe ser robusta. |
    | `REDIS_PASSWORD` | Sí | Contraseña de Redis (`requirepass`); los servicios la reciben dentro de `ConnectionStrings__Redis`. |
 
    Los servicios se configuran con estas claves de .NET (en Docker Compose las rellena el compose a partir del `.env`):
@@ -81,6 +83,9 @@ Los secretos **no** están en el repositorio. Se leen de variables de entorno.
    | `ConnectionStrings__NotificationsDb` | Notifications | Cadena de conexión a PostgreSQL. |
    | `ConnectionStrings__Redis` | Identity, Medical Appointments, Notifications | Conexión a Redis, p. ej. `redis:6379,password=<REDIS_PASSWORD>` (por defecto `localhost:6379`, sin contraseña). |
    | `EventBus__*` | Medical Appointments, Notifications | Ajustes del bus de eventos (reintentos, tiempos, tamaño); ver [docs/EVENTS.md](docs/EVENTS.md#7-configuración). |
+   | `Seed__DemoData` | Identity, Medical Appointments | `true` carga datos de demostración: centros, médicos y horarios (Appointments) y las dos cuentas de personal (Identity). Solo demo/desarrollo; el compose lo activa. |
+   | `Seed__DemoUsersPassword` | Identity | Contraseña de las cuentas de demostración; el compose la toma de `DEMO_USERS_PASSWORD`. Sin ella no se crean. |
+   | `Booking__TimeZoneId` | Medical Appointments | Zona horaria de los turnos (fecha y hora locales del centro). Por defecto `America/Argentina/Cordoba`; si no existe en el sistema usa UTC. |
    | `Database__MigrateOnStartup` | Identity, Medical Appointments, Notifications | `true` aplica las migraciones al arrancar (el compose lo activa). |
    | `Cors__AllowedOrigins__0`, `__1`, … | Identity, Medical Appointments | Orígenes permitidos (por defecto `http://localhost:3000` y `http://localhost:5173`). Sin orígenes no se permite ninguno; `*` se rechaza. |
    | `SendGrid__ApiKey` | Notifications | Opcional. Sin ella los emails se marcan como fallidos (no se envían); las notificaciones in-app no dependen de ella. El envío real sigue siendo un stub. |
@@ -106,7 +111,7 @@ docker compose up -d --build
 
 El frontend usa la URL relativa `/api/v1`: su Nginx reenvía `/api` al gateway, así que el navegador solo necesita el puerto 3000.
 
-Qué hace el compose: los tres servicios aplican sus migraciones al arrancar (`Database__MigrateOnStartup=true`), Medical Appointments carga **datos de demostración** (`Seed__DemoData=true`: 2 centros de salud y 4 médicos, ver [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#datos-de-demostración)), el gateway apunta a los servicios por su nombre y Redis exige contraseña. Es un entorno de demostración/desarrollo (`ASPNETCORE_ENVIRONMENT=Development`), no de producción.
+Qué hace el compose: los tres servicios aplican sus migraciones al arrancar (`Database__MigrateOnStartup=true`), Medical Appointments carga **datos de demostración** (`Seed__DemoData=true`: 2 centros de salud, 4 médicos con sus horarios, ver [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#datos-de-demostración)) e Identity crea las cuentas de personal de demostración, el gateway apunta a los servicios por su nombre y Redis exige contraseña. Es un entorno de demostración/desarrollo (`ASPNETCORE_ENVIRONMENT=Development`), no de producción.
 
 **Comprobar que todo funciona:**
 
@@ -114,7 +119,7 @@ Qué hace el compose: los tres servicios aplican sus migraciones al arrancar (`D
 ./scripts/smoke-test.sh     # requiere curl y jq; el stack debe estar levantado
 ```
 
-Recorre el flujo principal (registro, login, reserva de un turno y las notificaciones que llegan por eventos) y falla con código distinto de cero si algo no responde. CI lo ejecuta en cada pull request. Estado de verificación en [SUMMARY.md](SUMMARY.md).
+Recorre el flujo principal (registro, login, médicos y franjas, reserva, reprogramación, administración con las cuentas de demostración y las notificaciones que llegan por eventos) y falla con código distinto de cero si algo no responde. CI lo ejecuta en cada pull request. Estado de verificación en [SUMMARY.md](SUMMARY.md).
 
 ### Desarrollo local (sin Docker para los servicios)
 
@@ -177,6 +182,7 @@ scripts/                     # Inicialización de PostgreSQL
 - [Arquitectura](docs/ARCHITECTURE.md)
 - [API](docs/API.md)
 - [Guía de desarrollo](docs/DEVELOPMENT.md)
+- [Administración por tema: roles y alcance](docs/ADMIN.md)
 - [Eventos entre servicios (Redis Streams)](docs/EVENTS.md)
 - [Decisiones de arquitectura (ADR)](docs/architecture/decisions/)
 - [AGENTS.md](AGENTS.md): guía para agentes de IA y contribuyentes sobre comandos, convenciones y errores ya encontrados
