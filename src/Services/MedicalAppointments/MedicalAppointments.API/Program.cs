@@ -1,6 +1,7 @@
 using CityServicesHub.BuildingBlocks.EventBus;
 using CityServicesHub.BuildingBlocks.Logging;
 using CityServicesHub.BuildingBlocks.Security;
+using MedicalAppointments.API;
 using Microsoft.EntityFrameworkCore;
 using MedicalAppointments.Infrastructure.Data;
 using MedicalAppointments.Application;
@@ -23,6 +24,12 @@ builder.Services.AddSwaggerGen(c =>
 // JWT Authentication (validación compartida entre servicios)
 builder.Services.AddCityServicesJwtAuthentication(builder.Configuration);
 builder.Services.AddCityServicesCurrentUser();
+
+// Políticas por tema: el catálogo lo administran Administrator/SuperAdmin; completar turnos y marcar
+// ausencias, también HealthWorker.
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AppointmentsPolicies.Admin, policy => policy.RequireRole(AppointmentsPolicies.AdminRoles))
+    .AddPolicy(AppointmentsPolicies.Staff, policy => policy.RequireRole(AppointmentsPolicies.StaffRoles));
 
 // Servicios de capas Application e Infrastructure
 builder.Services.AddMedicalAppointmentsApplication(builder.Configuration["Booking:TimeZoneId"]);

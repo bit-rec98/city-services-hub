@@ -38,6 +38,21 @@ public sealed record AppointmentCreatedIntegrationEvent : AppointmentIntegration
 /// <summary>Se confirmó un turno.</summary>
 public sealed record AppointmentConfirmedIntegrationEvent : AppointmentIntegrationEvent;
 
+/// <summary>Se reprogramó un turno: los campos base son los nuevos; los anteriores van aparte.</summary>
+public sealed record AppointmentRescheduledIntegrationEvent : AppointmentIntegrationEvent
+{
+    public required DateTime PreviousScheduledDate { get; init; }
+
+    /// <summary>Hora de inicio anterior en formato HH:mm.</summary>
+    public required string PreviousStartTime { get; init; }
+}
+
+/// <summary>Se completó la atención de un turno.</summary>
+public sealed record AppointmentCompletedIntegrationEvent : AppointmentIntegrationEvent;
+
+/// <summary>El paciente no se presentó al turno.</summary>
+public sealed record AppointmentNoShowIntegrationEvent : AppointmentIntegrationEvent;
+
 /// <summary>Se canceló un turno.</summary>
 public sealed record AppointmentCancelledIntegrationEvent : AppointmentIntegrationEvent
 {

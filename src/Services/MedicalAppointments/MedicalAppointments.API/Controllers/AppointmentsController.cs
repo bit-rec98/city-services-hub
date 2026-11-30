@@ -146,6 +146,36 @@ public class AppointmentsController : ControllerBase
     }
 
     /// <summary>
+    /// Reprograma un turno (solo su paciente o un administrador). El nuevo horario debe cumplir las
+    /// mismas reglas que una reserva.
+    /// </summary>
+    [HttpPost("{id:guid}/reschedule")]
+    [Authorize]
+    [ProducesResponseType(typeof(AppointmentDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RescheduleAppointment(Guid id, [FromBody] RescheduleAppointmentDto request)
+    {
+        var command = new RescheduleAppointmentCommand(id, request.NewDate, request.NewStartTime);
+        var result = await _mediator.Send(command);
+
+        if (result.IsFailure)
+        {
+            return result.Error.Code switch
+            {
+                "Appointment.NotFound" => NotFound(new { message = result.Error.Message }),
+                "Appointment.Conflict" => Conflict(new { message = result.Error.Message }),
+                "Appointment.PatientConflict" => Conflict(new { message = result.Error.Message }),
+                _ => BadRequest(new { message = result.Error.Message })
+            };
+        }
+
+        _logger.LogInformation("Turno reprogramado: {AppointmentId}", id);
+        return Ok(result.Value);
+    }
+
+    /// <summary>
     /// Confirma un turno.
     /// </summary>
     [HttpPost("{id:guid}/confirm")]

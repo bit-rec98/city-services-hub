@@ -12,7 +12,7 @@ namespace MedicalAppointments.IntegrationTests;
 /// autorización por propietario y persistencia contra PostgreSQL (migraciones incluidas).
 /// </summary>
 [Trait("Category", "Integration")]
-public class AppointmentsApiTests : IClassFixture<AppointmentsApiFixture>
+public partial class AppointmentsApiTests : IClassFixture<AppointmentsApiFixture>
 {
     private const string Citizen = "Citizen";
     private const string Administrator = "Administrator";

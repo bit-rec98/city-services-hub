@@ -4,6 +4,7 @@ using MedicalAppointments.Domain.Enums;
 using MedicalAppointments.Domain.ValueObjects;
 using MedicalAppointments.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +25,25 @@ public sealed class AppointmentsApiFixture : IAsyncLifetime
 
     public HttpClient Client { get; private set; } = null!;
 
+    /// <summary>Reloj que usan las reglas de reserva; por defecto, la hora real.</summary>
+    public OffsetTimeProvider Clock { get; } = new();
+
+    /// <summary>Adelanta el reloj de las reservas hasta que se libere el objeto devuelto.</summary>
+    public IDisposable AdvanceClock(TimeSpan by)
+    {
+        Clock.Offset = by;
+        return new ClockReset(Clock);
+    }
+
+    private sealed class ClockReset : IDisposable
+    {
+        private readonly OffsetTimeProvider _clock;
+
+        public ClockReset(OffsetTimeProvider clock) => _clock = clock;
+
+        public void Dispose() => _clock.Offset = TimeSpan.Zero;
+    }
+
     public async Task InitializeAsync()
     {
         await _postgres.InitializeAsync();
@@ -40,6 +60,15 @@ public sealed class AppointmentsApiFixture : IAsyncLifetime
             builder.UseSetting("Database:MigrateOnStartup", "true");
             builder.UseSetting("ConnectionStrings:Redis", _redis.ConnectionString);
             builder.UseSetting("Seed:DemoData", "true");
+            builder.UseSetting("Booking:TimeZoneId", "UTC"); // sin conversión: el reloj de las pruebas es UTC
+
+            // El reloj de las reservas se puede adelantar para probar "completar" y "ausencia", que dependen de
+            // que haya pasado la fecha del turno. Por defecto es la hora real.
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(Clock);
+            });
         });
 
         Client = _factory.CreateClient();
@@ -122,3 +151,11 @@ public sealed class AppointmentsApiFixture : IAsyncLifetime
 
 /// <summary>Un evento leído del stream: su tipo y el JSON del payload.</summary>
 public sealed record PublishedEvent(string Type, string Payload);
+
+/// <summary>Reloj que devuelve la hora real más un desplazamiento configurable.</summary>
+public sealed class OffsetTimeProvider : TimeProvider
+{
+    public TimeSpan Offset { get; set; }
+
+    public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + Offset;
+}
