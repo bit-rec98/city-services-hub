@@ -11,6 +11,11 @@ RUN npm ci
 # Copiar código fuente
 COPY . .
 
+# URL del API que usa el navegador. Por defecto es relativa: el Nginx de esta imagen reenvía /api al
+# API Gateway, así que el navegador solo habla con su propio origen (sin CORS ni puertos expuestos).
+ARG VITE_API_URL=/api/v1
+ENV VITE_API_URL=$VITE_API_URL
+
 # Build de producción
 RUN npm run build
 

@@ -1,0 +1,32 @@
+# Contexto de build de los servicios .NET (la raíz del repositorio).
+# Sin esto, `COPY . .` copiaría .git, binarios locales y, sobre todo, los secretos del .env.
+
+# Secretos y configuración local
+.env
+.env.*
+!.env.example
+**/appsettings.Development.json
+**/*.user
+
+# Git y herramientas
+.git
+.github
+.vs
+.vscode
+.idea
+.claude
+
+# Salida de compilación y dependencias locales (los trae el build dentro de la imagen)
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/TestResults
+coverage
+
+# No hacen falta en las imágenes
+docs
+*.md
+scripts
+**/*Tests
+**/*IntegrationTests
