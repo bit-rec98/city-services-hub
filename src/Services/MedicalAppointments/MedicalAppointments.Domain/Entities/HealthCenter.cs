@@ -49,9 +49,10 @@ public class HealthCenter : AggregateRoot
         string code,
         string address,
         string city,
-        string province)
+        string province,
+        Guid? id = null)
     {
-        var center = new HealthCenter(Guid.NewGuid(), name, code, address, city, province);
+        var center = new HealthCenter(id ?? Guid.NewGuid(), name, code, address, city, province);
         center.AddDomainEvent(new HealthCenterCreatedEvent(center.Id, name, code));
         return center;
     }
