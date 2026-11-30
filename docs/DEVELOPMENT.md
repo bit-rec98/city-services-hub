@@ -90,7 +90,38 @@ La URL del backend se define con `VITE_API_URL` (por defecto `http://localhost:5
 docker compose up -d --build
 ```
 
-Falla de inmediato, indicando la variable, si falta algún valor requerido del `.env`. Puertos: frontend 3000, gateway 5000, Identity 5001, Medical Appointments 5002, Notifications 5003, PostgreSQL 5432, Redis 6379. El compose sobrescribe los destinos del gateway para usar los nombres de servicio (`identity-api`, `appointments-api`, `notifications-api`). Limitación: el stack completo no se ha levantado con `docker compose up` en esta versión y las imágenes no se construyeron ([SUMMARY.md](../SUMMARY.md)).
+Falla de inmediato, indicando la variable, si falta algún valor requerido del `.env`. Puertos: frontend 3000, gateway 5000, Identity 5001, Medical Appointments 5002, Notifications 5003, PostgreSQL 5432, Redis 6379. El compose sobrescribe los destinos del gateway para usar los nombres de servicio (`identity-api`, `appointments-api`, `notifications-api`).
+
+La primera vez descarga las imágenes base (SDK de .NET, ASP.NET, Node, Nginx, PostgreSQL y Redis; más de 1 GB) y compila todo, lo que tarda unos minutos.
+
+### Prueba de humo
+
+```bash
+./scripts/smoke-test.sh                       # contra http://localhost:3000
+BASE_URL=http://otro-host:3000 ./scripts/smoke-test.sh
+```
+
+Requiere `curl` y `jq`. Espera a que arranquen los servicios, y luego: registra un usuario, inicia sesión, comprueba los centros de demostración, reserva un turno, verifica que otro usuario no lo ve, y espera las tres notificaciones (agendado, confirmado, cancelado) que crea Notifications al consumir los eventos. Cada ejecución usa usuarios y horarios nuevos, así que puede repetirse sobre el mismo stack. En CI corre como el job «Compose Smoke Test».
+
+Si falla, mira los registros del servicio implicado: `docker compose logs --tail=100 <servicio>` (`identity-api`, `appointments-api`, `notifications-api`, `apigateway`, `frontend`, `redis`, `postgres`).
+
+### Datos de demostración
+
+Con `Seed__DemoData=true` (lo activa el compose) Medical Appointments carga, si no hay ningún centro de salud, estos datos con identificadores fijos. No existe todavía una API para administrar médicos ni centros, así que son lo único reservable. No lo actives en un entorno real.
+
+| Centro de salud | Id | Especialidades |
+|---|---|---|
+| Centro de Salud Norte | `a1b2c3d4-0001-4000-8000-000000000001` | Medicina general, Pediatría, Cardiología |
+| Hospital Municipal Sur | `a1b2c3d4-0001-4000-8000-000000000002` | Medicina general, Dermatología |
+
+| Médico | Id | Especialidad | Centros |
+|---|---|---|---|
+| Dr./Dra. Ana García | `a1b2c3d4-0002-4000-8000-000000000001` | Medicina general | Norte, Sur |
+| Dr./Dra. Luis Fernández | `a1b2c3d4-0002-4000-8000-000000000002` | Pediatría | Norte |
+| Dr./Dra. Marta Ruiz | `a1b2c3d4-0002-4000-8000-000000000003` | Cardiología | Norte |
+| Dr./Dra. Pablo Sosa | `a1b2c3d4-0002-4000-8000-000000000004` | Dermatología | Sur |
+
+Los valores de `specialty` para reservar son los del enum `MedicalSpecialty`: 0 Medicina general, 1 Pediatría, 2 Cardiología, 3 Dermatología.
 
 ## Pruebas
 
@@ -107,16 +138,16 @@ dotnet test CityServicesHub.sln                                    # todas
 | `Notifications.Tests` | Unitarias | Dominio de notificaciones y manejadores de los eventos de turnos (contenido, idempotencia, fallos) |
 | `EventBus.Tests` | Unitarias e integración | Bus de eventos: temas, registro de manejadores, publicación (unitarias); entrega, reintentos, stream de fallidos y grupos sobre Redis real (integración) |
 | `Security.Tests` | Unitarias | Contrato de validación JWT, CORS y usuario actual |
-| `Identity.IntegrationTests` | Integración | API real de Identity sobre PostgreSQL: registro, login, bloqueo de cuenta, tokens, roles, 2FA |
-| `MedicalAppointments.IntegrationTests` | Integración | API real de turnos sobre PostgreSQL y Redis: JWT, validación, propiedad de los turnos, conflictos de horario y eventos publicados |
+| `Identity.IntegrationTests` | Integración | API real de Identity sobre PostgreSQL y Redis: registro, login, bloqueo de cuenta, tokens, roles, 2FA |
+| `MedicalAppointments.IntegrationTests` | Integración | API real de turnos sobre PostgreSQL y Redis: JWT, validación, propiedad de los turnos, conflictos de horario, eventos publicados y datos de demostración |
 | `Notifications.IntegrationTests` | Integración | API real de Notifications con su consumidor: un evento en Redis termina como notificación visible por HTTP |
 
-Las pruebas de integración levantan la API con `WebApplicationFactory` y un PostgreSQL (y, donde hace falta, un Redis) desechables con [Testcontainers](https://dotnet.testcontainers.org/): se crea un rol y una base propios (mínimo privilegio, como `scripts/init-databases.sh`) y las migraciones se aplican al iniciar. Los tokens se firman con una clave de prueba. Para Identity, Redis se reemplaza por una caché distribuida en memoria, por lo que no hace falta Redis.
+Las pruebas de integración levantan la API con `WebApplicationFactory` y un PostgreSQL (y, donde hace falta, un Redis) desechables con [Testcontainers](https://dotnet.testcontainers.org/): se crea un rol y una base propios (mínimo privilegio, como `scripts/init-databases.sh`) y las migraciones se aplican al iniciar. Los tokens se firman con una clave de prueba. Identity también usa un Redis real, porque el registro guarda su código de verificación allí.
 
 - **Requisitos:** Docker en ejecución y acceso a la imagen. Por defecto usan `postgres:15-alpine` y `redis:7-alpine` (las del compose); se pueden cambiar con `TEST_POSTGRES_IMAGE` y `TEST_REDIS_IMAGE`, por ejemplo `TEST_POSTGRES_IMAGE=postgres:17-alpine`. Sin Docker, estas pruebas fallan con un mensaje que lo indica.
 - **Cada prueba usa datos propios** (usuarios, médicos y centros nuevos), por lo que no dependen del orden de ejecución.
 - Las clases de apoyo compartidas están en `src/IntegrationTests.Shared` (se incluyen como archivos vinculados, no es un proyecto).
-- No hay pruebas automatizadas del frontend ni del gateway, ni una prueba que levante a la vez Appointments y Notifications: cada mitad del flujo se prueba por separado (Appointments publica el evento; Notifications lo consume).
+- No hay pruebas automatizadas del frontend (su interfaz) ni pruebas de integración del gateway por separado. La integración de todos los servicios a la vez la cubre la prueba de humo del compose.
 
 ## Calidad y CI
 

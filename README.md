@@ -104,7 +104,17 @@ docker compose up -d --build
 | Notifications API | http://localhost:5003 (Swagger en `/swagger`) |
 | PostgreSQL / Redis | 5432 / 6379 |
 
-> **Estado de este modo (el stack completo no se ha levantado con `docker compose up` ni se construyeron las imágenes):** los tres servicios aplican sus migraciones al arrancar (`Database__MigrateOnStartup=true`), el compose sobrescribe los destinos del gateway para usar los nombres de servicio y Redis exige contraseña. El flujo de eventos se verificó fuera de Docker con las APIs reales (ver [SUMMARY.md](SUMMARY.md)).
+El frontend usa la URL relativa `/api/v1`: su Nginx reenvía `/api` al gateway, así que el navegador solo necesita el puerto 3000.
+
+Qué hace el compose: los tres servicios aplican sus migraciones al arrancar (`Database__MigrateOnStartup=true`), Medical Appointments carga **datos de demostración** (`Seed__DemoData=true`: 2 centros de salud y 4 médicos, ver [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#datos-de-demostración)), el gateway apunta a los servicios por su nombre y Redis exige contraseña. Es un entorno de demostración/desarrollo (`ASPNETCORE_ENVIRONMENT=Development`), no de producción.
+
+**Comprobar que todo funciona:**
+
+```bash
+./scripts/smoke-test.sh     # requiere curl y jq; el stack debe estar levantado
+```
+
+Recorre el flujo principal (registro, login, reserva de un turno y las notificaciones que llegan por eventos) y falla con código distinto de cero si algo no responde. CI lo ejecuta en cada pull request. Estado de verificación en [SUMMARY.md](SUMMARY.md).
 
 ### Desarrollo local (sin Docker para los servicios)
 
