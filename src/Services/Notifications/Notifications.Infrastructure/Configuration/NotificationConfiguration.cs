@@ -101,6 +101,7 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
 
         // Indexes
         builder.HasIndex(n => n.UserId).HasDatabaseName("ix_notifications_user_id");
+        builder.HasIndex(n => new { n.ReferenceType, n.ReferenceId }).HasDatabaseName("ix_notifications_reference");
         builder.HasIndex(n => new { n.UserId, n.Status }).HasDatabaseName("ix_notifications_user_status");
         builder.HasIndex(n => n.Status).HasDatabaseName("ix_notifications_status");
         builder.HasIndex(n => n.ScheduledFor).HasDatabaseName("ix_notifications_scheduled_for");

@@ -10,7 +10,7 @@ Plataforma web para centralizar servicios municipales/provinciales, inspirada en
 
 - Registro e inicio de sesión de usuarios con JWT (Identity).
 - Turnos médicos: crear, consultar, listar por paciente, confirmar y cancelar; el acceso se limita al paciente titular y a administradores (Medical Appointments).
-- Notificaciones por usuario: listar, contar no leídas, marcar como leídas (Notifications). El envío por canales externos (email, SMS, push) es un stub.
+- Notificaciones por usuario: listar, contar no leídas, marcar como leídas (Notifications). Se crean solas cuando se agenda, confirma o cancela un turno, mediante eventos por Redis Streams ([docs/EVENTS.md](docs/EVENTS.md)). El envío por canales externos (email, SMS, push) es un stub.
 - API Gateway con YARP: enrutamiento, rate limiting y CORS.
 - Frontend: inicio de sesión, registro, panel y página de turnos. Esta última llama a rutas que la API aún no expone (ver [SUMMARY.md](SUMMARY.md)).
 
@@ -24,7 +24,7 @@ Plataforma web para centralizar servicios municipales/provinciales, inspirada en
 | Frontend | React 19, TypeScript, Vite (`rolldown-vite`), Tailwind CSS 4, Zustand, TanStack Query, React Router 7, Axios, React Hook Form + Zod |
 | Infraestructura | PostgreSQL, Redis, Docker Compose, Nginx (frontend) |
 
-RabbitMQ está declarado en `docker-compose.yml`, pero **ningún servicio lo usa**: la abstracción de eventos existente apunta a Redis y tampoco está conectada todavía (ver [SUMMARY.md](SUMMARY.md)).
+Redis cumple dos funciones: caché distribuida y bus de eventos entre servicios (Redis Streams, [ADR-002](docs/architecture/decisions/ADR-002-event-bus.md)). No hay otro broker.
 
 ## Arquitectura
 
@@ -34,7 +34,8 @@ Cada microservicio sigue Clean Architecture (`API → Application → Domain`, c
 Frontend (React) ──► API Gateway (YARP) ──► Identity API
                                        ├──► Medical Appointments API
                                        └──► Notifications API
-                         PostgreSQL (una base por servicio) · Redis (caché)
+        Medical Appointments ──(eventos: Redis Streams)──► Notifications
+                         PostgreSQL (una base por servicio) · Redis (caché y eventos)
 ```
 
 La validación de JWT, la política de CORS y la identidad del usuario actual están centralizadas en `src/BuildingBlocks/Security`. Más detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -67,7 +68,7 @@ Los secretos **no** están en el repositorio. Se leen de variables de entorno.
    | `APPOINTMENTS_DB_PASSWORD` | Sí | Contraseña del rol `appointments_user` (dueño de `medical_appointments_db`). |
    | `NOTIFICATIONS_DB_PASSWORD` | Sí | Contraseña del rol `notifications_user` (dueño de `notifications_db`). |
    | `JWT_SECRET_KEY` | Sí | Clave HMAC (HS256) compartida por todos los servicios, de al menos 32 bytes. |
-   | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Sí (mientras el contenedor siga en el compose) | Credenciales de RabbitMQ. |
+   | `REDIS_PASSWORD` | Sí | Contraseña de Redis (`requirepass`); los servicios la reciben dentro de `ConnectionStrings__Redis`. |
 
    Los servicios se configuran con estas claves de .NET (en Docker Compose las rellena el compose a partir del `.env`):
 
@@ -78,9 +79,11 @@ Los secretos **no** están en el repositorio. Se leen de variables de entorno.
    | `ConnectionStrings__IdentityDb` | Identity | Cadena de conexión a PostgreSQL. |
    | `ConnectionStrings__MedicalAppointmentsDb` | Medical Appointments | Cadena de conexión a PostgreSQL. |
    | `ConnectionStrings__NotificationsDb` | Notifications | Cadena de conexión a PostgreSQL. |
-   | `ConnectionStrings__Redis` | Identity, Medical Appointments | Host de Redis (por defecto `localhost:6379`). |
+   | `ConnectionStrings__Redis` | Identity, Medical Appointments, Notifications | Conexión a Redis, p. ej. `redis:6379,password=<REDIS_PASSWORD>` (por defecto `localhost:6379`, sin contraseña). |
+   | `EventBus__*` | Medical Appointments, Notifications | Ajustes del bus de eventos (reintentos, tiempos, tamaño); ver [docs/EVENTS.md](docs/EVENTS.md#7-configuración). |
+   | `Database__MigrateOnStartup` | Identity, Medical Appointments, Notifications | `true` aplica las migraciones al arrancar (el compose lo activa). |
    | `Cors__AllowedOrigins__0`, `__1`, … | Identity, Medical Appointments | Orígenes permitidos (por defecto `http://localhost:3000` y `http://localhost:5173`). Sin orígenes no se permite ninguno; `*` se rechaza. |
-   | `SendGrid__ApiKey` | Notifications | El sender de email lanza un error si está vacía; el envío real sigue siendo un stub. |
+   | `SendGrid__ApiKey` | Notifications | Opcional. Sin ella los emails se marcan como fallidos (no se envían); las notificaciones in-app no dependen de ella. El envío real sigue siendo un stub. |
 
    El frontend usa `VITE_API_URL` (por defecto `http://localhost:5000/api/v1`, el gateway).
 
@@ -98,10 +101,10 @@ docker compose up -d --build
 | API Gateway | http://localhost:5000 |
 | Identity API | http://localhost:5001 (Swagger en `/swagger`) |
 | Medical Appointments API | http://localhost:5002 (Swagger en `/swagger`) |
+| Notifications API | http://localhost:5003 (Swagger en `/swagger`) |
 | PostgreSQL / Redis | 5432 / 6379 |
-| RabbitMQ (sin uso) | 5672 / 15672 |
 
-> **Limitaciones actuales de este modo (el stack completo no se ha levantado con `docker compose up`):** el compose no incluye el servicio Notifications. Identity y Medical Appointments aplican sus migraciones al arrancar (`Database__MigrateOnStartup=true`), y el compose sobrescribe los destinos del gateway para usar los nombres de servicio. Ver [SUMMARY.md](SUMMARY.md).
+> **Estado de este modo (el stack completo no se ha levantado con `docker compose up` ni se construyeron las imágenes):** los tres servicios aplican sus migraciones al arrancar (`Database__MigrateOnStartup=true`), el compose sobrescribe los destinos del gateway para usar los nombres de servicio y Redis exige contraseña. El flujo de eventos se verificó fuera de Docker con las APIs reales (ver [SUMMARY.md](SUMMARY.md)).
 
 ### Desarrollo local (sin Docker para los servicios)
 
@@ -110,6 +113,8 @@ docker compose up -d --build
    ```bash
    docker compose up -d postgres redis
    ```
+
+   Redis exige `REDIS_PASSWORD`: los servicios que lo usan necesitan `export ConnectionStrings__Redis="localhost:6379,password=<REDIS_PASSWORD>"`.
 
 2. Exportar la configuración del servicio y ejecutarlo. Ejemplo para Identity (los puertos 5001/5002/5003 son los que espera la configuración del gateway):
 
@@ -138,21 +143,21 @@ dotnet test CityServicesHub.sln --filter "Category=Integration"    # integració
 cd src/WebApp && npm run lint && npm run build   # el frontend no tiene pruebas automatizadas
 ```
 
-Las pruebas de integración levantan las APIs reales contra un PostgreSQL desechable (necesitan Docker; ver [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#pruebas)). CI (`.github/workflows/ci.yml`) compila el backend y ejecuta ambos grupos de pruebas, y hace lint y build del frontend en push y pull request a `main` y `development`.
+Las pruebas de integración levantan las APIs reales contra un PostgreSQL y un Redis desechables (necesitan Docker; ver [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#pruebas)). CI (`.github/workflows/ci.yml`) compila el backend y ejecuta ambos grupos de pruebas, y hace lint y build del frontend en push y pull request a `main` y `development`.
 
 ## Estructura del proyecto
 
 ```
 src/
 ├── ApiGateway/              # Gateway YARP (el subdirectorio ApiGateway/ApiGateway es una copia Ocelot sin uso)
-├── BuildingBlocks/          # Código compartido: Common, EventBus, Logging, Security (+ Security.Tests)
+├── BuildingBlocks/          # Código compartido: Common, EventBus (Redis Streams), Logging, Security (+ pruebas)
 ├── Services/
 │   ├── Identity/            # Registro, login, JWT
 │   ├── MedicalAppointments/ # Turnos médicos y centros de salud
 │   └── Notifications/       # Notificaciones de usuario
-├── Shared/                  # Librerías duplicadas de BuildingBlocks, fuera de la solución
+├── Shared/Common/           # Tipos que duplican a BuildingBlocks/Common; solo los usa el repositorio genérico de Medical Appointments; fuera de la solución
 └── WebApp/                  # Frontend React
-docs/                        # Arquitectura, API y guía de desarrollo
+docs/                        # Arquitectura, API, eventos y guía de desarrollo
 scripts/                     # Inicialización de PostgreSQL
 ```
 
@@ -162,6 +167,7 @@ scripts/                     # Inicialización de PostgreSQL
 - [Arquitectura](docs/ARCHITECTURE.md)
 - [API](docs/API.md)
 - [Guía de desarrollo](docs/DEVELOPMENT.md)
+- [Eventos entre servicios (Redis Streams)](docs/EVENTS.md)
 - [Decisiones de arquitectura (ADR)](docs/architecture/decisions/)
 - [AGENTS.md](AGENTS.md): guía para agentes de IA y contribuyentes sobre comandos, convenciones y errores ya encontrados
 

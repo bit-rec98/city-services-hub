@@ -1,3 +1,4 @@
+using CityServicesHub.BuildingBlocks.EventBus;
 using CityServicesHub.BuildingBlocks.Logging;
 using CityServicesHub.BuildingBlocks.Security;
 using Microsoft.EntityFrameworkCore;
@@ -26,6 +27,9 @@ builder.Services.AddCityServicesCurrentUser();
 // Servicios de capas Application e Infrastructure
 builder.Services.AddMedicalAppointmentsApplication();
 builder.Services.AddMedicalAppointmentsInfrastructure(builder.Configuration);
+
+// Bus de eventos (Redis Streams): publica los eventos de turnos para otros servicios
+builder.Services.AddRedisStreamEventBus(builder.Configuration);
 
 // Health Checks
 builder.Services.AddHealthChecks()

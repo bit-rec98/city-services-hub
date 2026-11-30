@@ -22,7 +22,6 @@
     <ProjectReference Include="..\MedicalAppointments.Application\MedicalAppointments.Application.csproj" />
     <ProjectReference Include="..\MedicalAppointments.Domain\MedicalAppointments.Domain.csproj" />
     <ProjectReference Include="..\..\..\Shared\Common\CityServices.Shared.Common\CityServices.Shared.Common.csproj" />
-    <ProjectReference Include="..\..\..\Shared\Events\CityServices.Shared.Events\CityServices.Shared.Events.csproj" />
   </ItemGroup>
 
 </Project>

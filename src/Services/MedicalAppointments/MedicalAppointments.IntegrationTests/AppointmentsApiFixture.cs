@@ -5,6 +5,7 @@ using MedicalAppointments.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
 
 namespace MedicalAppointments.IntegrationTests;
 
@@ -15,6 +16,8 @@ namespace MedicalAppointments.IntegrationTests;
 public sealed class AppointmentsApiFixture : IAsyncLifetime
 {
     private readonly PostgresFixture _postgres = new();
+    private readonly RedisFixture _redis = new();
+    private ConnectionMultiplexer? _redisConnection;
     private WebApplicationFactory<Program>? _factory;
 
     public HttpClient Client { get; private set; } = null!;
@@ -22,6 +25,8 @@ public sealed class AppointmentsApiFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await _postgres.InitializeAsync();
+        await _redis.InitializeAsync();
+        _redisConnection = await ConnectionMultiplexer.ConnectAsync(_redis.ConnectionString);
         var connectionString = await _postgres.CreateServiceDatabaseAsync(
             "medical_appointments_db", "appointments_user", "it-appointments-pass");
 
@@ -31,6 +36,7 @@ public sealed class AppointmentsApiFixture : IAsyncLifetime
             builder.UseSetting("JwtSettings:SecretKey", TestJwt.SecretKey);
             builder.UseSetting("ConnectionStrings:MedicalAppointmentsDb", connectionString);
             builder.UseSetting("Database:MigrateOnStartup", "true");
+            builder.UseSetting("ConnectionStrings:Redis", _redis.ConnectionString);
         });
 
         Client = _factory.CreateClient();
@@ -51,11 +57,31 @@ public sealed class AppointmentsApiFixture : IAsyncLifetime
         return (doctor.Id, center.Id);
     }
 
+    /// <summary>Longitud actual del stream de eventos de turnos.</summary>
+    public async Task<long> EventStreamLengthAsync() =>
+        await _redisConnection!.GetDatabase().StreamLengthAsync("events:appointments");
+
+    /// <summary>Entradas del stream de eventos que corresponden al turno indicado, en orden de publicación.</summary>
+    public async Task<IReadOnlyList<PublishedEvent>> EventsForAsync(Guid appointmentId)
+    {
+        var entries = await _redisConnection!.GetDatabase().StreamRangeAsync("events:appointments");
+        return entries
+            .Select(entry => entry.Values.ToDictionary(v => (string)v.Name!, v => (string)v.Value!))
+            .Where(fields => fields["payload"].Contains(appointmentId.ToString()))
+            .Select(fields => new PublishedEvent(fields["type"], fields["payload"]))
+            .ToList();
+    }
+
     public async Task DisposeAsync()
     {
+        _redisConnection?.Dispose();
         Client?.Dispose();
         if (_factory is not null)
             await _factory.DisposeAsync();
         await _postgres.DisposeAsync();
+        await _redis.DisposeAsync();
     }
 }
+
+/// <summary>Un evento leído del stream: su tipo y el JSON del payload.</summary>
+public sealed record PublishedEvent(string Type, string Payload);

@@ -25,6 +25,8 @@ Completar cada valor de `.env` (ver la tabla de variables en el [README](../READ
 docker compose up -d postgres redis
 ```
 
+Redis exige contraseña (`REDIS_PASSWORD` del `.env`): para ejecutar un servicio fuera de Docker usa `export ConnectionStrings__Redis="localhost:6379,password=<REDIS_PASSWORD>"`. Redis es la caché y también el bus de eventos ([EVENTS.md](EVENTS.md)); para inspeccionarlo, ver la sección 9 de ese documento.
+
 Al crear el volumen por primera vez, `scripts/init-databases.sh` crea una base y un rol por servicio (`identity_db`/`identity_user`, `medical_appointments_db`/`appointments_user`, `notifications_db`/`notifications_user`) con las contraseñas del `.env`. Si cambia esas contraseñas con el volumen ya creado, hay que recrear el volumen (`docker compose down -v` borra los datos locales).
 
 ## 3. Backend
@@ -88,7 +90,7 @@ La URL del backend se define con `VITE_API_URL` (por defecto `http://localhost:5
 docker compose up -d --build
 ```
 
-Falla de inmediato, indicando la variable, si falta algún valor requerido del `.env`. Puertos: frontend 3000, gateway 5000, Identity 5001, Medical Appointments 5002, PostgreSQL 5432, Redis 6379, RabbitMQ 5672/15672. Limitaciones de este modo (Notifications ausente, stack completo sin levantar en esta versión): [SUMMARY.md](../SUMMARY.md). El compose sobrescribe los destinos del gateway para usar `identity-api` y `appointments-api`.
+Falla de inmediato, indicando la variable, si falta algún valor requerido del `.env`. Puertos: frontend 3000, gateway 5000, Identity 5001, Medical Appointments 5002, Notifications 5003, PostgreSQL 5432, Redis 6379. El compose sobrescribe los destinos del gateway para usar los nombres de servicio (`identity-api`, `appointments-api`, `notifications-api`). Limitación: el stack completo no se ha levantado con `docker compose up` en esta versión y las imágenes no se construyeron ([SUMMARY.md](../SUMMARY.md)).
 
 ## Pruebas
 
@@ -102,17 +104,19 @@ dotnet test CityServicesHub.sln                                    # todas
 |---|---|---|
 | `Identity.Tests` | Unitarias | Dominio, value objects, validadores y handlers de autenticación (incluido 2FA) |
 | `MedicalAppointments.Tests` | Unitarias | Dominio, validación y autorización por propietario de los handlers de turnos |
-| `Notifications.Tests` | Unitarias | Dominio de notificaciones |
+| `Notifications.Tests` | Unitarias | Dominio de notificaciones y manejadores de los eventos de turnos (contenido, idempotencia, fallos) |
+| `EventBus.Tests` | Unitarias e integración | Bus de eventos: temas, registro de manejadores, publicación (unitarias); entrega, reintentos, stream de fallidos y grupos sobre Redis real (integración) |
 | `Security.Tests` | Unitarias | Contrato de validación JWT, CORS y usuario actual |
 | `Identity.IntegrationTests` | Integración | API real de Identity sobre PostgreSQL: registro, login, bloqueo de cuenta, tokens, roles, 2FA |
-| `MedicalAppointments.IntegrationTests` | Integración | API real de turnos sobre PostgreSQL: JWT, validación, propiedad de los turnos, conflictos de horario |
+| `MedicalAppointments.IntegrationTests` | Integración | API real de turnos sobre PostgreSQL y Redis: JWT, validación, propiedad de los turnos, conflictos de horario y eventos publicados |
+| `Notifications.IntegrationTests` | Integración | API real de Notifications con su consumidor: un evento en Redis termina como notificación visible por HTTP |
 
-Las pruebas de integración levantan la API con `WebApplicationFactory` y un PostgreSQL desechable con [Testcontainers](https://dotnet.testcontainers.org/): se crea un rol y una base propios (mínimo privilegio, como `scripts/init-databases.sh`) y las migraciones se aplican al iniciar. Los tokens se firman con una clave de prueba. Para Identity, Redis se reemplaza por una caché distribuida en memoria, por lo que no hace falta Redis.
+Las pruebas de integración levantan la API con `WebApplicationFactory` y un PostgreSQL (y, donde hace falta, un Redis) desechables con [Testcontainers](https://dotnet.testcontainers.org/): se crea un rol y una base propios (mínimo privilegio, como `scripts/init-databases.sh`) y las migraciones se aplican al iniciar. Los tokens se firman con una clave de prueba. Para Identity, Redis se reemplaza por una caché distribuida en memoria, por lo que no hace falta Redis.
 
-- **Requisitos:** Docker en ejecución y acceso a la imagen. Por defecto usan `postgres:15-alpine` (la del compose); se puede cambiar con `TEST_POSTGRES_IMAGE`, por ejemplo `TEST_POSTGRES_IMAGE=postgres:17-alpine`. Sin Docker, estas pruebas fallan con un mensaje que lo indica.
+- **Requisitos:** Docker en ejecución y acceso a la imagen. Por defecto usan `postgres:15-alpine` y `redis:7-alpine` (las del compose); se pueden cambiar con `TEST_POSTGRES_IMAGE` y `TEST_REDIS_IMAGE`, por ejemplo `TEST_POSTGRES_IMAGE=postgres:17-alpine`. Sin Docker, estas pruebas fallan con un mensaje que lo indica.
 - **Cada prueba usa datos propios** (usuarios, médicos y centros nuevos), por lo que no dependen del orden de ejecución.
 - Las clases de apoyo compartidas están en `src/IntegrationTests.Shared` (se incluyen como archivos vinculados, no es un proyecto).
-- No hay pruebas automatizadas del frontend, de Notifications como API ni del gateway.
+- No hay pruebas automatizadas del frontend ni del gateway, ni una prueba que levante a la vez Appointments y Notifications: cada mitad del flujo se prueba por separado (Appointments publica el evento; Notifications lo consume).
 
 ## Calidad y CI
 

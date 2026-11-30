@@ -1,6 +1,8 @@
 using CityServicesHub.BuildingBlocks.Common.Application;
 using CityServicesHub.BuildingBlocks.Common.Interfaces;
+using CityServicesHub.BuildingBlocks.EventBus.Abstractions;
 using MedicalAppointments.Application.DTOs;
+using MedicalAppointments.Application.Events;
 using MedicalAppointments.Application.Security;
 using MedicalAppointments.Domain.Entities;
 using MedicalAppointments.Domain.Interfaces;
@@ -16,17 +18,20 @@ public class CreateAppointmentCommandHandler : ICommandHandler<CreateAppointment
     private readonly IDoctorRepository _doctorRepository;
     private readonly IHealthCenterRepository _healthCenterRepository;
     private readonly ICurrentUserService _currentUser;
+    private readonly IEventBus _eventBus;
 
     public CreateAppointmentCommandHandler(
         IAppointmentRepository appointmentRepository,
         IDoctorRepository doctorRepository,
         IHealthCenterRepository healthCenterRepository,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IEventBus eventBus)
     {
         _appointmentRepository = appointmentRepository;
         _doctorRepository = doctorRepository;
         _healthCenterRepository = healthCenterRepository;
         _currentUser = currentUser;
+        _eventBus = eventBus;
     }
 
     public async Task<Result<AppointmentDto>> Handle(
@@ -89,6 +94,9 @@ public class CreateAppointmentCommandHandler : ICommandHandler<CreateAppointment
 
         await _appointmentRepository.AddAsync(appointment, cancellationToken);
 
+        // Avisa a otros servicios (por ejemplo, Notifications) una vez guardado el turno.
+        await _eventBus.PublishAsync(AppointmentEventFactory.Created(appointment), cancellationToken);
+
         // Mapear a DTO
         var dto = MapToDto(appointment);
         return Result.Success(dto);
@@ -132,13 +140,16 @@ public class CancelAppointmentCommandHandler : ICommandHandler<CancelAppointment
 {
     private readonly IAppointmentRepository _appointmentRepository;
     private readonly ICurrentUserService _currentUser;
+    private readonly IEventBus _eventBus;
 
     public CancelAppointmentCommandHandler(
         IAppointmentRepository appointmentRepository,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IEventBus eventBus)
     {
         _appointmentRepository = appointmentRepository;
         _currentUser = currentUser;
+        _eventBus = eventBus;
     }
 
     public async Task<Result> Handle(CancelAppointmentCommand request, CancellationToken cancellationToken)
@@ -153,6 +164,7 @@ public class CancelAppointmentCommandHandler : ICommandHandler<CancelAppointment
 
         appointment.Cancel(request.Reason);
         await _appointmentRepository.UpdateAsync(appointment, cancellationToken);
+        await _eventBus.PublishAsync(AppointmentEventFactory.Cancelled(appointment, request.Reason), cancellationToken);
 
         return Result.Success();
     }
@@ -165,13 +177,16 @@ public class ConfirmAppointmentCommandHandler : ICommandHandler<ConfirmAppointme
 {
     private readonly IAppointmentRepository _appointmentRepository;
     private readonly ICurrentUserService _currentUser;
+    private readonly IEventBus _eventBus;
 
     public ConfirmAppointmentCommandHandler(
         IAppointmentRepository appointmentRepository,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IEventBus eventBus)
     {
         _appointmentRepository = appointmentRepository;
         _currentUser = currentUser;
+        _eventBus = eventBus;
     }
 
     public async Task<Result> Handle(ConfirmAppointmentCommand request, CancellationToken cancellationToken)
@@ -185,6 +200,7 @@ public class ConfirmAppointmentCommandHandler : ICommandHandler<ConfirmAppointme
         {
             appointment.Confirm();
             await _appointmentRepository.UpdateAsync(appointment, cancellationToken);
+            await _eventBus.PublishAsync(AppointmentEventFactory.Confirmed(appointment), cancellationToken);
             return Result.Success();
         }
         catch (InvalidOperationException ex)

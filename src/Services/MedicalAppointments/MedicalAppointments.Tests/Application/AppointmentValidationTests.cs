@@ -123,6 +123,7 @@ public class AppointmentValidationTests
         services.AddSingleton(new Mock<IDoctorRepository>().Object);
         services.AddSingleton(new Mock<IHealthCenterRepository>().Object);
         services.AddSingleton(user.Object);
+        services.AddSingleton(new Mock<CityServicesHub.BuildingBlocks.EventBus.Abstractions.IEventBus>().Object);
 
         return (services.BuildServiceProvider().GetRequiredService<ISender>(), appointments);
     }

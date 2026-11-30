@@ -1,7 +1,10 @@
+using CityServicesHub.BuildingBlocks.EventBus;
+using CityServicesHub.BuildingBlocks.EventBus.Contracts;
 using FluentValidation;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Notifications.Application.Behaviors;
+using Notifications.Application.Events;
 using System.Reflection;
 
 namespace Notifications.Application;
@@ -21,6 +24,11 @@ public static class DependencyInjection
         services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
 
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+
+        // Manejadores de eventos de otros servicios (los invoca el consumidor del bus de eventos)
+        services.AddEventHandler<AppointmentCreatedIntegrationEvent, AppointmentCreatedNotificationHandler>();
+        services.AddEventHandler<AppointmentConfirmedIntegrationEvent, AppointmentConfirmedNotificationHandler>();
+        services.AddEventHandler<AppointmentCancelledIntegrationEvent, AppointmentCancelledNotificationHandler>();
 
         return services;
     }

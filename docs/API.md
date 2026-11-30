@@ -151,7 +151,7 @@ Lista centros de salud (`id`, `name`, `code`, `address`, `city`, `province`, `ph
 
 ## Notifications — `/api/v1/notifications`
 
-Todos los endpoints requieren token y operan sobre el usuario autenticado. Este servicio no está en `docker-compose.yml`.
+Todos los endpoints requieren token y operan sobre el usuario autenticado. Las notificaciones de turnos se crean solas al recibir los eventos de Medical Appointments (ver [Eventos](#eventos-de-integración)).
 
 | Método y ruta | Descripción | Respuestas |
 |---|---|---|
@@ -162,9 +162,17 @@ Todos los endpoints requieren token y operan sobre el usuario autenticado. Este 
 
 El envío por email, SMS y push es un stub; hoy no se envía nada externo.
 
-## Eventos de dominio
+## Eventos de integración
 
-Los turnos generan eventos de dominio (`AppointmentCreatedEvent`, `AppointmentConfirmedEvent`, `AppointmentCancelledEvent`, …), pero **hoy no se publican en ningún bus**: `RedisEventBus` no está registrado y ningún flujo activo lo invoca.
+Medical Appointments publica un evento en Redis Streams (stream `events:appointments`) cuando un turno se agenda, se confirma o se cancela; Notifications los consume y crea una notificación in-app para el paciente. No son endpoints HTTP, pero son un contrato público entre servicios:
+
+| Evento | Se publica al | Notificación resultante |
+|---|---|---|
+| `AppointmentCreatedIntegrationEvent` | `POST /appointments` (201) | «Turno agendado» |
+| `AppointmentConfirmedIntegrationEvent` | `POST /appointments/{id}/confirm` (200) | «Turno confirmado» |
+| `AppointmentCancelledIntegrationEvent` | `POST /appointments/{id}/cancel` (200), incluye `reason` | «Turno cancelado» (prioridad alta) |
+
+Las peticiones rechazadas (400, 403, 404, 409) no publican nada. La publicación es de mejor esfuerzo: si Redis falla, la operación HTTP igual responde bien y el evento se pierde (queda en el log). Formato, garantías y operación: [EVENTS.md](EVENTS.md).
 
 ## Ejemplo con cURL
 
