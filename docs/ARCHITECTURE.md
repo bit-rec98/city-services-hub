@@ -32,7 +32,7 @@ Cada servicio usa su propia base de datos (`identity_db`, `medical_appointments_
 | Medical Appointments | `src/Services/MedicalAppointments` | Turnos médicos, centros de salud, médicos y horarios; reglas de reserva, franjas libres y administración del catálogo | Parcial |
 | Notifications | `src/Services/Notifications` | Notificaciones por usuario y despacho por canal; consume los eventos de turnos | Parcial; senders externos son stubs |
 | Frontend | `src/WebApp` | Interfaz de usuario | Parcial |
-| BuildingBlocks | `src/BuildingBlocks` | Código compartido: `Common`, `EventBus`, `Logging`, `Security` | Implementado |
+| BuildingBlocks | `src/BuildingBlocks` | Código compartido: `Common`, `EventBus`, `Logging`, `Security`, `Auditing` | Implementado |
 
 ### Estructura de un servicio
 
@@ -54,6 +54,7 @@ Dependencias: `API → Application → Domain` e `Infrastructure → Application
 | `Common` | `Result`/`Error`, abstracciones CQRS, entidades base, `ICurrentUserService` |
 | `Logging` | Configuración de Serilog y logging de peticiones |
 | `Security` | `AddCityServicesJwtAuthentication`, `AddCityServicesCors`, `HttpContextCurrentUserService` (con `Security.Tests`) |
+| `Auditing` y `Auditing.Infrastructure` | Registro de auditoría reutilizable: contratos, comportamiento de MediatR y almacén con EF Core/PostgreSQL de solo agregar, un registro por servicio (con `Auditing.Tests`; [AUDITING.md](AUDITING.md)) |
 | `EventBus` | Bus de eventos sobre Redis Streams: publicación, consumidor en segundo plano, registro de manejadores y contratos de los eventos de turnos ([EVENTS.md](EVENTS.md)) |
 
 `src/Shared/Common` contiene tipos equivalentes a los de `BuildingBlocks/Common`; solo los usa el repositorio genérico de Medical Appointments, no forma parte de la solución y está pendiente de consolidarse.
@@ -64,7 +65,7 @@ Dependencias: `API → Application → Domain` e `Infrastructure → Application
 
 - **Autenticación:** JWT Bearer firmado con HS256. Un solo contrato de configuración (`JwtSettings:SecretKey`, `Issuer`, `Audience`) para Identity, Medical Appointments, Notifications y el gateway. Se validan firma, emisor, audiencia y expiración; solo se acepta HS256; la clave debe tener al menos 32 bytes y el servicio no arranca si falta.
 - **Contraseñas:** BCrypt (costo 12). La cuenta se bloquea 15 minutos tras 5 intentos fallidos.
-- **Autorización:** los endpoints de turnos y notificaciones exigen token. En Medical Appointments, un turno solo es accesible para su paciente titular o `Administrator`/`SuperAdmin`; la identidad se toma del token y los turnos ajenos responden `404`. Identity restringe `GET /auth/{id}` a administradores. La administración de cada tema vive en `/api/v1/admin/<tema>/...` con políticas por rol (en turnos, `AppointmentsAdmin` y `AppointmentsStaff`), comprobadas en la API y otra vez en la capa de aplicación; detalle y permisos por rol en [ADMIN.md](ADMIN.md).
+- **Autorización:** los endpoints de turnos y notificaciones exigen token. En Medical Appointments, un turno solo es accesible para su paciente titular o `Administrator`/`SuperAdmin`; la identidad se toma del token y los turnos ajenos responden `404`. Identity restringe `GET /auth/{id}` a administradores. La administración de cada tema vive en `/api/v1/admin/<tema>/...` con políticas por rol (en turnos, `AppointmentsAdmin` y `AppointmentsStaff`), comprobadas en la API y otra vez en la capa de aplicación; detalle y permisos por rol en [ADMIN.md](ADMIN.md). Los accesos a datos de otras personas, las operaciones de administración y los accesos denegados se registran en una tabla de solo agregar de la base del servicio ([AUDITING.md](AUDITING.md)).
 - **CORS:** lista explícita de orígenes (`Cors:AllowedOrigins`); el comodín `*` se rechaza al iniciar.
 - **Secretos:** fuera del repositorio. Se inyectan por variables de entorno (`.env`, ignorado por git; plantilla en `.env.example`); `docker-compose.yml` falla si falta alguna.
 - **Base de datos:** un rol de PostgreSQL por servicio, dueño únicamente de su base; los servicios no usan la cuenta administradora.
@@ -92,6 +93,7 @@ Las decisiones de arquitectura se registran como ADR en [`docs/architecture/deci
 | [ADR-001](architecture/decisions/ADR-001-jwt-signing-and-validation.md) | Firma y validación de JWT (HS256, clave compartida, helper común) | Aceptada |
 | [ADR-002](architecture/decisions/ADR-002-event-bus.md) | Bus de eventos: Redis Streams (sin RabbitMQ), entrega al menos una vez, sin outbox | Aceptada |
 | [ADR-003](architecture/decisions/ADR-003-admin-areas-and-roles.md) | Áreas de administración por tema y políticas por rol (defensa en profundidad) | Aceptada |
+| [ADR-004](architecture/decisions/ADR-004-access-auditing.md) | Auditoría de accesos como bloque reutilizable (solo agregar, falla de forma segura) | Aceptada |
 
 Sigue sin decisión ni ADR la estrategia de refresco y revocación de tokens.
 

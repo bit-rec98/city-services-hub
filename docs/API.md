@@ -194,6 +194,14 @@ El área de administración del tema «turnos». Roles y política general: [ADM
 
 `complete` y `no-show`: `200` `{ "message": "..." }`, `400` (todavía no es el día/la hora, o el estado no lo permite), `403`, `404`.
 
+### Auditoría (`Administrator`, `SuperAdmin`)
+
+| Método y ruta | Descripción |
+|---|---|
+| `GET /admin/appointments/audit?userId=&action=&resourceType=&resourceId=&outcome=&from=&to=&page=1&pageSize=50` | Consulta el registro de auditoría, del más reciente al más antiguo (`pageSize` máx. 200). `outcome`: `Success`, `Failure` o `Denied`. Cada entrada trae `occurredAtUtc`, `userId`, `roles`, `action`, `resourceType`, `resourceId`, `outcome`, `reason`, `details`, `remoteIp` y `traceId`. La propia consulta queda registrada (`ViewAuditLog`). |
+
+Qué se registra y cómo está protegido: [AUDITING.md](AUDITING.md).
+
 ### Catálogo (`Administrator`, `SuperAdmin`)
 
 **Centros de salud** — `/admin/appointments/health-centers`
