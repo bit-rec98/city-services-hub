@@ -151,6 +151,9 @@ namespace Notifications.Infrastructure.Migrations
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_notifications_user_id");
 
+                    b.HasIndex("ReferenceType", "ReferenceId")
+                        .HasDatabaseName("ix_notifications_reference");
+
                     b.HasIndex("UserId", "Status")
                         .HasDatabaseName("ix_notifications_user_status");
 

@@ -20,12 +20,9 @@ public class SendGridEmailSender : IEmailSender
     {
         _logger = logger;
         
-        var apiKey = configuration["SendGrid:ApiKey"];
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            throw new ArgumentException("SendGrid:ApiKey no está configurado o está vacío");
-        }
-        _apiKey = apiKey;
+        // La clave se valida al enviar, no al construir: el dispatcher inyecta todos los senders, y
+        // sin esto una clave ausente impedía crear incluso notificaciones in-app.
+        _apiKey = configuration["SendGrid:ApiKey"] ?? string.Empty;
         _fromEmail = configuration["SendGrid:FromEmail"] ?? "noreply@hubciudadano.gob.ar";
         _fromName = configuration["SendGrid:FromName"] ?? "Hub Ciudadano";
     }
@@ -36,6 +33,12 @@ public class SendGridEmailSender : IEmailSender
         string htmlBody, 
         CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(_apiKey))
+        {
+            _logger.LogWarning("SendGrid:ApiKey no está configurado; no se envía el email a {To}", to);
+            return false;
+        }
+
         try
         {
             // Nota: En producción se usaría SendGrid Client real

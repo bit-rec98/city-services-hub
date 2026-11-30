@@ -1,4 +1,5 @@
 using CityServicesHub.BuildingBlocks.Logging;
+using CityServicesHub.BuildingBlocks.EventBus;
 using CityServicesHub.BuildingBlocks.Security;
 using Microsoft.EntityFrameworkCore;
 using Notifications.Infrastructure.Data;
@@ -16,6 +17,9 @@ builder.Host.UseSerilog((context, config) =>
 // Application + Infrastructure
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
+
+// Consumidor del bus de eventos (Redis Streams): reacciona a los eventos de turnos
+builder.Services.AddRedisStreamEventConsumer(builder.Configuration, consumerGroup: "notifications");
 
 // JWT Authentication (validación compartida entre servicios)
 builder.Services.AddCityServicesJwtAuthentication(builder.Configuration);
