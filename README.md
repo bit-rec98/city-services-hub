@@ -11,6 +11,7 @@ Plataforma web para centralizar servicios municipales/provinciales, inspirada en
 - Registro e inicio de sesión de usuarios con JWT (Identity).
 - Turnos médicos (Medical Appointments): listar médicos y **franjas libres**, reservar, consultar, listar, confirmar, **reprogramar** y cancelar. El servidor aplica las reglas de reserva (horario de atención del médico, franjas, sin superposiciones, a futuro y hasta 90 días) y el acceso se limita al paciente titular y a administradores.
 - **Administración de turnos** (`/api/v1/admin/appointments`): centros de salud, médicos, asignaciones, especialidades y horarios (administradores); búsqueda de turnos, completar atención y marcar ausencias (personal de salud y administradores). Roles y alcance por tema: [docs/ADMIN.md](docs/ADMIN.md).
+- **Auditoría de accesos**: las operaciones de administración, la lectura de turnos ajenos y los accesos denegados quedan en un registro de solo agregar que consultan los administradores; es un bloque reutilizable ([docs/AUDITING.md](docs/AUDITING.md)).
 - Notificaciones por usuario: listar, contar no leídas, marcar como leídas (Notifications). Se crean solas cuando se agenda, confirma o cancela un turno, mediante eventos por Redis Streams ([docs/EVENTS.md](docs/EVENTS.md)). El envío por canales externos (email, SMS, push) es un stub.
 - API Gateway con YARP: enrutamiento, rate limiting y CORS.
 - Frontend: inicio de sesión, registro, panel y página de turnos. Esta última llama a rutas que la API aún no expone (ver [SUMMARY.md](SUMMARY.md)).
@@ -183,6 +184,7 @@ scripts/                     # Inicialización de PostgreSQL
 - [API](docs/API.md)
 - [Guía de desarrollo](docs/DEVELOPMENT.md)
 - [Administración por tema: roles y alcance](docs/ADMIN.md)
+- [Auditoría de accesos](docs/AUDITING.md)
 - [Eventos entre servicios (Redis Streams)](docs/EVENTS.md)
 - [Decisiones de arquitectura (ADR)](docs/architecture/decisions/)
 - [AGENTS.md](AGENTS.md): guía para agentes de IA y contribuyentes sobre comandos, convenciones y errores ya encontrados

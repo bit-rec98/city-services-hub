@@ -1,3 +1,4 @@
+using CityServicesHub.BuildingBlocks.Auditing;
 using CityServicesHub.BuildingBlocks.Common.Application;
 using MediatR;
 using MedicalAppointments.Application.Admin;
@@ -22,6 +23,29 @@ public class AdminAppointmentsController : ControllerBase
     public AdminAppointmentsController(IMediator mediator)
     {
         _mediator = mediator;
+    }
+
+    /// <summary>
+    /// Consulta el registro de auditoría (quién accedió a qué, cuándo y con qué resultado). Solo administradores;
+    /// la propia consulta queda registrada.
+    /// </summary>
+    [HttpGet("audit")]
+    [Authorize(Policy = AppointmentsPolicies.Admin)]
+    [ProducesResponseType(typeof(PagedResult<AuditEntryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetAuditLog(
+        [FromQuery] Guid? userId = null,
+        [FromQuery] string? action = null,
+        [FromQuery] string? resourceType = null,
+        [FromQuery] string? resourceId = null,
+        [FromQuery] AuditOutcome? outcome = null,
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50)
+    {
+        var result = await _mediator.Send(new GetAuditLogQuery(userId, action, resourceType, resourceId, outcome, from, to, page, pageSize));
+        return result.IsSuccess ? Ok(result.Value) : this.ToErrorResponse(result.Error);
     }
 
     /// <summary>

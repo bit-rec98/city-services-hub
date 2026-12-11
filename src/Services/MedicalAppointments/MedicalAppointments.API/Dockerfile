@@ -8,6 +8,8 @@ COPY ["src/Services/MedicalAppointments/MedicalAppointments.Application/MedicalA
 COPY ["src/Services/MedicalAppointments/MedicalAppointments.Domain/MedicalAppointments.Domain.csproj", "src/Services/MedicalAppointments/MedicalAppointments.Domain/"]
 COPY ["src/Services/MedicalAppointments/MedicalAppointments.Infrastructure/MedicalAppointments.Infrastructure.csproj", "src/Services/MedicalAppointments/MedicalAppointments.Infrastructure/"]
 COPY ["src/BuildingBlocks/Common/Common.csproj", "src/BuildingBlocks/Common/"]
+COPY ["src/BuildingBlocks/Auditing/Auditing.csproj", "src/BuildingBlocks/Auditing/"]
+COPY ["src/BuildingBlocks/Auditing.Infrastructure/Auditing.Infrastructure.csproj", "src/BuildingBlocks/Auditing.Infrastructure/"]
 COPY ["src/BuildingBlocks/Logging/Logging.csproj", "src/BuildingBlocks/Logging/"]
 COPY ["src/BuildingBlocks/Security/Security.csproj", "src/BuildingBlocks/Security/"]
 COPY ["src/BuildingBlocks/EventBus/EventBus.csproj", "src/BuildingBlocks/EventBus/"]

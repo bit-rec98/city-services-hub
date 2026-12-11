@@ -89,8 +89,17 @@ public class RedisStreamsIntegrationTests : IClassFixture<RedisFixture>, IAsyncL
         (await condition()).Should().BeTrue(because);
     }
 
-    private async Task<long> PendingAsync(string group) =>
-        (await Db.StreamPendingAsync(Stream, group)).PendingMessageCount;
+    private async Task<long> PendingAsync(string group)
+    {
+        try
+        {
+            return (await Db.StreamPendingAsync(Stream, group)).PendingMessageCount;
+        }
+        catch (RedisServerException ex) when (ex.Message.StartsWith("NOGROUP", StringComparison.Ordinal))
+        {
+            return -1; // el consumidor todavía no creó su grupo: seguir esperando
+        }
+    }
 
     // ---- pruebas ----
 

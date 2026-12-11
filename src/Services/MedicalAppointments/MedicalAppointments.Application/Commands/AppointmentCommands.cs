@@ -1,3 +1,4 @@
+using CityServicesHub.BuildingBlocks.Auditing;
 using CityServicesHub.BuildingBlocks.Common.Application;
 using MedicalAppointments.Application.DTOs;
 using MedicalAppointments.Domain.Enums;
@@ -51,9 +52,19 @@ public record RescheduleAppointmentCommand(
 public record CompleteAppointmentCommand(
     Guid AppointmentId,
     string? Notes
-) : ICommand;
+) : ICommand, IAuditedRequest
+{
+    public string AuditAction => "CompleteAppointment";
+    public string AuditResourceType => "Appointment";
+    public string? AuditResourceId => AppointmentId.ToString();
+}
 
 /// <summary>
 /// Comando para marcar como ausente.
 /// </summary>
-public record MarkNoShowCommand(Guid AppointmentId) : ICommand;
+public record MarkNoShowCommand(Guid AppointmentId) : ICommand, IAuditedRequest
+{
+    public string AuditAction => "MarkAppointmentNoShow";
+    public string AuditResourceType => "Appointment";
+    public string? AuditResourceId => AppointmentId.ToString();
+}

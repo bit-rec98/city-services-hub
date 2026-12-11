@@ -1,3 +1,4 @@
+using CityServicesHub.BuildingBlocks.Auditing;
 using CityServicesHub.IntegrationTests;
 using MedicalAppointments.Domain.Entities;
 using MedicalAppointments.Domain.Enums;
@@ -106,6 +107,22 @@ public sealed class AppointmentsApiFixture : IAsyncLifetime
         foreach (var schedule in doctor.Schedules.ToList())
             doctor.RemoveSchedule(schedule.Id);
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>Entradas de auditoría de un usuario (en orden cronológico).</summary>
+    public async Task<IReadOnlyList<AuditEntry>> AuditEntriesOfAsync(Guid userId)
+    {
+        using var scope = _factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MedicalAppointmentsDbContext>();
+        return await db.Set<AuditEntry>().AsNoTracking().Where(e => e.UserId == userId).OrderBy(e => e.OccurredAtUtc).ToListAsync();
+    }
+
+    /// <summary>Ejecuta SQL directo con el rol de la aplicación (para comprobar que el historial no se puede alterar).</summary>
+    public async Task<int> ExecuteSqlAsync(string sql, params object[] parameters)
+    {
+        using var scope = _factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MedicalAppointmentsDbContext>();
+        return await db.Database.ExecuteSqlRawAsync(sql, parameters);
     }
 
     /// <summary>Cantidad de horarios de un médico.</summary>

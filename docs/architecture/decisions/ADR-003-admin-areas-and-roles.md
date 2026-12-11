@@ -30,7 +30,7 @@ Identity already defines a role enum (`Citizen`, `HealthWorker`, `TaxAgent`, `HR
 - A clear convention for new topics (route, policy, markers, tests, docs): see [docs/ADMIN.md](../../ADMIN.md#5-cómo-agregar-el-área-de-administración-de-un-tema).
 - The role of a user is only as fresh as its token: a role granted or revoked applies when the token is renewed (up to `JwtSettings:ExpirationMinutes`). There is no revocation (see ADR-001).
 - There is **no API to assign roles yet**; accounts with staff roles come from the demo seed or from the database. The Identity administration area is the first one to build.
-- `HealthWorker` has access to every patient's appointments through the staff search, which is personal health data: it is allowed on purpose (they attend the patients) and is a decision to revisit with auditing (who looked at what), which does not exist yet.
+- `HealthWorker` has access to every patient's appointments through the staff search, which is personal health data: it is allowed on purpose (they attend the patients) and is audited since ADR-004 (who looked at what, with outcome), but the access itself is still granted to every health worker.
 - `Administrator` and `SuperAdmin` have the same permissions today; `SuperAdmin` exists for future differentiation.
 
 ## References

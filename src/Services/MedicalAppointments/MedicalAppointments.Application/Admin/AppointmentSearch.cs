@@ -1,3 +1,4 @@
+using CityServicesHub.BuildingBlocks.Auditing;
 using CityServicesHub.BuildingBlocks.Common.Application;
 using MedicalAppointments.Application.Behaviors;
 using MedicalAppointments.Application.DTOs;
@@ -16,7 +17,12 @@ public record SearchAppointmentsQuery(
     Guid? PatientId,
     AppointmentStatus? Status,
     int Page = 1,
-    int PageSize = 20) : IQuery<PagedResult<AppointmentDto>>, IStaffRequest;
+    int PageSize = 20) : IQuery<PagedResult<AppointmentDto>>, IStaffRequest, IAuditedRequest
+{
+    public string AuditAction => "SearchAppointments";
+    public string AuditResourceType => "Appointment";
+    public string? AuditDetails => $"from={From:yyyy-MM-dd};to={To:yyyy-MM-dd};doctorId={DoctorId};healthCenterId={HealthCenterId};patientId={PatientId};status={Status};page={Page};pageSize={PageSize}";
+}
 
 public class SearchAppointmentsQueryHandler : IQueryHandler<SearchAppointmentsQuery, PagedResult<AppointmentDto>>
 {

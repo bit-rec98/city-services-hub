@@ -1,3 +1,4 @@
+using CityServicesHub.BuildingBlocks.Auditing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using MedicalAppointments.Domain.Entities;
@@ -33,6 +34,9 @@ public class MedicalAppointmentsDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        // Registro de auditoría (solo agregar), ver BuildingBlocks/Auditing
+        modelBuilder.ApplyAuditing();
 
         // HealthCenter
         modelBuilder.Entity<HealthCenter>(entity =>

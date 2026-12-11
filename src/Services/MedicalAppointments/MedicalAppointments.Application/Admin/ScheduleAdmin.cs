@@ -1,3 +1,4 @@
+using CityServicesHub.BuildingBlocks.Auditing;
 using CityServicesHub.BuildingBlocks.Common.Application;
 using MedicalAppointments.Application.Behaviors;
 using MedicalAppointments.Application.Booking;
@@ -21,13 +22,30 @@ public record AddDoctorScheduleCommand(
     DayOfWeek DayOfWeek,
     TimeOnly StartTime,
     TimeOnly EndTime,
-    int MaxAppointmentsPerSlot) : ICommand<DoctorScheduleDto>, IAdministratorRequest;
+    int MaxAppointmentsPerSlot) : ICommand<DoctorScheduleDto>, IAdministratorRequest, IAuditedRequest
+{
+    public string AuditAction => "AddDoctorSchedule";
+    public string AuditResourceType => "DoctorSchedule";
+    public string? AuditDetails => $"doctorId={DoctorId};healthCenterId={HealthCenterId};day={DayOfWeek};{StartTime:HH:mm}-{EndTime:HH:mm}";
+}
 
 /// <summary>Elimina un horario. No se puede si hay turnos pendientes ese día de la semana en ese centro.</summary>
-public record RemoveDoctorScheduleCommand(Guid DoctorId, Guid ScheduleId) : ICommand, IAdministratorRequest;
+public record RemoveDoctorScheduleCommand(Guid DoctorId, Guid ScheduleId) : ICommand, IAdministratorRequest, IAuditedRequest
+{
+    public string AuditAction => "RemoveDoctorSchedule";
+    public string AuditResourceType => "DoctorSchedule";
+    public string? AuditResourceId => ScheduleId.ToString();
+    public string? AuditDetails => $"doctorId={DoctorId}";
+}
 
 /// <summary>Activa o desactiva un horario. Desactivarlo tiene la misma restricción que eliminarlo.</summary>
-public record SetDoctorScheduleActiveCommand(Guid DoctorId, Guid ScheduleId, bool Active) : ICommand, IAdministratorRequest;
+public record SetDoctorScheduleActiveCommand(Guid DoctorId, Guid ScheduleId, bool Active) : ICommand, IAdministratorRequest, IAuditedRequest
+{
+    public string AuditAction => Active ? "ActivateDoctorSchedule" : "DeactivateDoctorSchedule";
+    public string AuditResourceType => "DoctorSchedule";
+    public string? AuditResourceId => ScheduleId.ToString();
+    public string? AuditDetails => $"doctorId={DoctorId}";
+}
 
 // ---- handlers ----
 

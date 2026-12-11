@@ -38,8 +38,9 @@ Políticas: `AppointmentsAdmin` (`Administrator`, `SuperAdmin`) y `AppointmentsS
 | Crear, editar, activar y desactivar centros de salud | No | No (`403`) | Sí |
 | Crear, editar, activar y desactivar médicos; asignarlos a centros; especialidades | No | No (`403`) | Sí |
 | Crear, desactivar y eliminar horarios de atención | No | No (`403`) | Sí |
+| Consultar el registro de auditoría | No (`403`) | No (`403`) | Sí |
 
-Las rutas están en [API.md](API.md#administración-de-turnos--apiv1adminappointments). Reglas de negocio que protegen al sistema: ver más abajo.
+Todo lo que hace el personal y todo acceso denegado queda en el [registro de auditoría](AUDITING.md). Las rutas están en [API.md](API.md#administración-de-turnos--apiv1adminappointments). Reglas de negocio que protegen al sistema: ver más abajo.
 
 ### Reglas de negocio de la administración
 
