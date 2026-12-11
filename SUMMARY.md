@@ -49,7 +49,7 @@ Resumen verificable del estado del proyecto. Cada afirmación se contrastó con 
 - 2FA no está implementado: no hay verificación de códigos ni flujo para habilitarlo. Por seguridad, `LoginCommandHandler` rechaza siempre el login de un usuario con 2FA habilitado (no acepta ningún código).
 - El frontend guarda `accessToken` y `refreshToken` en `localStorage` (expuestos ante XSS).
 - El rate limiting del gateway usa el encabezado `X-Real-IP` enviado por el cliente.
-- Dependencias: `npm audit` y los avisos de NuGet están en 0 en este momento (se eliminó AutoMapper, sin uso, y se actualizó el lockfile). No hay escaneo automático en CI, así que pueden volver a aparecer.
+- Dependencias: la comprobación anterior de avisos de NuGet solo cubría las dependencias **directas**; en las transitivas hay avisos pendientes de actualizar. No hay escaneo de dependencias en CI.
 - `GET /api/v1/healthcenters` es público (datos de referencia).
 - Los roles viajan en el token: un rol concedido o retirado rige cuando se renueva (hasta `JwtSettings:ExpirationMinutes`); no hay revocación.
 - El personal de salud (`HealthWorker`) puede buscar los turnos de cualquier paciente (datos de salud). Está permitido a propósito ([ADR-003](docs/architecture/decisions/ADR-003-admin-areas-and-roles.md)) y cada acceso queda en el registro de auditoría de solo agregar ([ADR-004](docs/architecture/decisions/ADR-004-access-auditing.md)). Límites: el registro solo lo protege contra la aplicación (el dueño de la base puede quitar el disparador), se guarda aparte de la operación (sin *outbox*), no tiene política de retención, y **Identity y Notifications todavía no lo usan** (p. ej. `GET /auth/{id}`).
