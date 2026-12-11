@@ -215,12 +215,12 @@ else
   check "el administrador crea un médico -> 201" 201 "$status"
   new_doctor="$(body | jq -r '.id // empty')"
   weekday_number="$(date -d "$appointment_date" +%w)"  # 0 = domingo, igual que DayOfWeek
-  request POST "/admin/appointments/doctors/$new_doctor/schedules" "$admin_token" "{\"healthCenterId\":\"$new_center\",\"dayOfWeek\":$weekday_number,\"startTime\":\"09:00:00\",\"endTime\":\"11:00:00\"}"
-  check "el administrador agrega un horario (día $weekday_number, 09-11) -> 201" 201 "$status"
+  request POST "/admin/appointments/doctors/$new_doctor/schedules" "$admin_token" "{\"healthCenterId\":\"$new_center\",\"dayOfWeek\":$weekday_number,\"startTime\":\"15:00:00\",\"endTime\":\"17:00:00\"}"
+  check "el administrador agrega un horario (día $weekday_number, 15-17, sin superponerse con el turno de cardiología) -> 201" 201 "$status"
 
   request GET "/appointments/available-slots?doctorId=$new_doctor&healthCenterId=$new_center&date=$appointment_date" "$token"
   check "el paciente ve 4 franjas del médico nuevo" 4 "$(body | jq -r 'length')"
-  request POST /appointments "$token" "{\"patientName\":\"Smoke Test\",\"patientDocumentNumber\":\"$doc\",\"doctorId\":\"$new_doctor\",\"healthCenterId\":\"$new_center\",\"specialty\":0,\"scheduledDate\":\"${appointment_date}T00:00:00\",\"startTime\":\"10:30:00\",\"attentionType\":0}"
+  request POST /appointments "$token" "{\"patientName\":\"Smoke Test\",\"patientDocumentNumber\":\"$doc\",\"doctorId\":\"$new_doctor\",\"healthCenterId\":\"$new_center\",\"specialty\":0,\"scheduledDate\":\"${appointment_date}T00:00:00\",\"startTime\":\"16:30:00\",\"attentionType\":0}"
   check "el paciente reserva con el médico creado por el administrador -> 201" 201 "$status"
   second_appointment="$(body | jq -r '.id // empty')"
   request POST /admin/appointments/doctors/$new_doctor/deactivate "$admin_token"
