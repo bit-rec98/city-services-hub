@@ -30,7 +30,7 @@ dotnet test CityServicesHub.sln --filter "Category=Integration"    # integration
                                                                    # TEST_POSTGRES_IMAGE / TEST_REDIS_IMAGE override postgres:15-alpine / redis:7-alpine)
 dotnet tool restore                              # installs the pinned dotnet-ef (.config/dotnet-tools.json)
 
-cd src/WebApp && npm ci && npm run lint && npm run build   # the frontend has no test suite
+cd src/WebApp && npm ci && npm run lint && npm test && npm run build   # component tests (Vitest) mock the HTTP services; there are no browser tests
 
 docker compose up -d --build && ./scripts/smoke-test.sh      # whole stack (needs a .env, see .env.example) + end-to-end smoke test; docker compose down -v when done
 ```
@@ -61,7 +61,7 @@ dotnet tool run dotnet-ef migrations add <Name> \
 - **Validation in Medical Appointments** runs through a MediatR behavior that returns a failed `Result` (`Validation.Failed`), not an exception.
 - Environment variable names containing `-` (YARP cluster overrides) cannot be `export`ed in bash; use `env "NAME=value" command`. Do not use `pkill -f` with a service name: it can match your own shell command.
 - **Docker build context:** the .NET images use the repository root as context, so `.dockerignore` must keep `.env`, `.git` and `bin/obj` out; do not remove those entries. The frontend image is built with `VITE_API_URL=/api/v1` (Nginx proxies `/api` to the gateway).
-- **Demo data:** `Seed__DemoData=true` (set in the compose file) loads fixed-ID health centers and doctors; the smoke test and the docs rely on those ids (`DemoDataSeeder.cs`). There is no admin API for them yet.
+- **Demo data:** `Seed__DemoData=true` (set in the compose file) loads fixed-ID health centers and doctors; the smoke test and the docs rely on those ids (`DemoDataSeeder.cs`). More can be created through the admin API (`docs/ADMIN.md`).
 - **List columns (jsonb):** EF compares `List<T>` columns by reference unless they have a content `ValueComparer`; without it, adding or removing an element of a loaded list is not saved (the repositories do not call `Update()` on tracked aggregates). Keep `ListComparer` on `Specialties`, `SecondarySpecialties`, `HealthCenterIds` and Identity `Roles`.
 - **Booking time:** reservation rules use `BookingClock` (local time of `Booking:TimeZoneId`), not `DateTime.Now`. The integration fixture swaps `TimeProvider` for an offset clock (`AdvanceClock`) to test "complete" and "no-show". The domain only keeps a coarse one-day past-date guard.
 - **Admin areas and roles:** admin endpoints live under `/api/v1/admin/<topic>/...` with a policy per topic, and requests carry `IAdministratorRequest` / `IStaffRequest` so the MediatR `AuthorizationBehavior` checks roles again. Read `docs/ADMIN.md` before adding one. Error codes map to HTTP in `ApiResultExtensions` (`*.NotFound` is 404).
@@ -73,4 +73,4 @@ dotnet tool run dotnet-ef migrations add <Name> \
 
 ## Known gaps to keep in mind
 
-Events have no outbox (an event can be lost if Redis fails exactly when publishing), dead-lettered events are not reprocessed, and only the appointment events exist. 2FA is not implemented (login for users with 2FA enabled is always rejected). The frontend does not use the doctors, slots, reschedule, notifications or admin endpoints yet, and still calls `/auth/refresh`, which does not exist. There is no API to assign roles. The full list is in `SUMMARY.md`.
+Events have no outbox (an event can be lost if Redis fails exactly when publishing), dead-lettered events are not reprocessed, and only the appointment events exist. 2FA is not implemented (login for users with 2FA enabled is always rejected). The frontend has no admin or audit screens and no session refresh (a 401 returns to the login). There is no API to assign roles. The full list is in `SUMMARY.md`.

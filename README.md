@@ -14,7 +14,7 @@ Plataforma web para centralizar servicios municipales/provinciales, inspirada en
 - **Auditoría de accesos**: las operaciones de administración, la lectura de turnos ajenos y los accesos denegados quedan en un registro de solo agregar que consultan los administradores; es un bloque reutilizable ([docs/AUDITING.md](docs/AUDITING.md)).
 - Notificaciones por usuario: listar, contar no leídas, marcar como leídas (Notifications). Se crean solas cuando se agenda, confirma o cancela un turno, mediante eventos por Redis Streams ([docs/EVENTS.md](docs/EVENTS.md)). El envío por canales externos (email, SMS, push) es un stub.
 - API Gateway con YARP: enrutamiento, rate limiting y CORS.
-- Frontend: inicio de sesión, registro, panel y página de turnos. Esta última llama a rutas que la API aún no expone (ver [SUMMARY.md](SUMMARY.md)).
+- Frontend: inicio de sesión, registro, panel con los próximos turnos y la actividad real, **reserva de turnos** (especialidad, centro, médico, día y franja libre), detalle del turno con confirmar, reprogramar y cancelar, y **notificaciones** con contador. Todavía no tiene pantallas de administración ni de auditoría (ver [SUMMARY.md](SUMMARY.md)).
 
 **Planificadas (no existe código):** Legislative, Human Resources, Tax Management, Document Management y Citizen Portal. Recuperación de contraseña, refresco de tokens, verificación de 2FA y una API para asignar roles a los usuarios tampoco están disponibles. La administración de los demás temas (impuestos, RR. HH., legislativo) y de Identidad está solo propuesta ([docs/ADMIN.md](docs/ADMIN.md)).
 
@@ -156,7 +156,7 @@ Recorre el flujo principal (registro, login, médicos y franjas, reserva, reprog
 ```bash
 dotnet test CityServicesHub.sln --filter "Category!=Integration"   # unitarias, sin Docker
 dotnet test CityServicesHub.sln --filter "Category=Integration"    # integración con PostgreSQL en Docker (Testcontainers)
-cd src/WebApp && npm run lint && npm run build   # el frontend no tiene pruebas automatizadas
+cd src/WebApp && npm run lint && npm test && npm run build   # pruebas de componentes (API simulada)
 ```
 
 Las pruebas de integración levantan las APIs reales contra un PostgreSQL y un Redis desechables (necesitan Docker; ver [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#pruebas)). CI (`.github/workflows/ci.yml`) compila el backend y ejecuta ambos grupos de pruebas, y hace lint y build del frontend en push y pull request a `main` y `development`.

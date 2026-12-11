@@ -120,10 +120,21 @@ export interface Doctor {
   defaultAppointmentDuration: number;
   isActive: boolean;
   secondarySpecialties: string[];
+  healthCenterIds: string[];
+}
+
+/** Franja libre de un médico en un centro (GET /appointments/available-slots). */
+export interface AvailableSlot {
+  date: string;
+  startTime: string;
+  endTime: string;
+  doctorId: string;
+  doctorName: string;
+  healthCenterId: string;
+  healthCenterName: string;
 }
 
 export interface CreateAppointmentRequest {
-  patientId: string;
   patientName: string;
   patientDocumentNumber: string;
   patientPhoneNumber?: string;
@@ -153,4 +164,31 @@ export interface PaginatedResponse<T> {
   totalPages: number;
   hasPreviousPage: boolean;
   hasNextPage: boolean;
+}
+
+export interface RescheduleAppointmentRequest {
+  newDate: string;
+  newStartTime: string;
+}
+
+// Notificaciones (el servicio serializa los enums como números)
+export enum NotificationPriority {
+  Low = 0,
+  Normal = 1,
+  High = 2,
+  Urgent = 3
+}
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  content: string;
+  type: number;
+  priority: NotificationPriority;
+  status: number;
+  referenceType?: string | null;
+  referenceId?: string | null;
+  createdAt: string;
+  readAt?: string | null;
+  isRead: boolean;
 }
